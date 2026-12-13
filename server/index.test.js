@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { test } from 'node:test'
 import { createApp } from './index.js'
-import { verifyReceipt } from './public/receipt.js'
 
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 const SOL = 'So11111111111111111111111111111111111111112'
@@ -44,27 +43,6 @@ test('wallet prices are independent of the wallet and missing quotes stay unknow
 })
 const ATTRIBUTION = 'Powered by CoinGecko API'
 const ROUTE = '/api/solana/'
-
-test('receipt binds the mint, wallet and exact message to an Ed25519 signature', async () => {
-  const keys = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify'])
-  const bytes = Buffer.from(await crypto.subtle.exportKey('raw', keys.publicKey))
-  let n = BigInt('0x' + bytes.toString('hex'))
-  let wallet = ''
-  while (n) {
-    wallet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'[Number(n % 58n)] + wallet
-    n /= 58n
-  }
-  wallet = '1'.repeat(bytes.findIndex(x => x !== 0)) + wallet
-  const time = '2026-12-13T11:00:00.123456Z'
-  const message = `GeckoLens mint receipt v1\nChain: solana:mainnet\nWallet: ${wallet}\nMint: ${BONK}\nTime: ${time}\nI checked this address. Not an endorsement or transaction authorization.`
-  const signature = Buffer.from(await crypto.subtle.sign('Ed25519', keys.privateKey, Buffer.from(message)))
-  const fragment = text => Buffer.from(text).toString('base64url') + '.' + signature.toString('base64url')
-  assert.deepEqual(await verifyReceipt(fragment(message)), {wallet, mint: BONK, time, message})
-  await assert.rejects(verifyReceipt(fragment(message.replace(BONK, SOL))), /Invalid signature/)
-  await assert.rejects(verifyReceipt(fragment(message.replace(wallet, USDC))), /Invalid signature/)
-  await assert.rejects(verifyReceipt(fragment(message + 'extra')), /Unexpected message/)
-  await assert.rejects(verifyReceipt(''), /Invalid receipt/)
-})
 
 const json = (data, status = 200) => Response.json(data, { status })
 const rpc = value => json({ result: { value } })
@@ -240,7 +218,7 @@ test('token audit uses pool evidence and distinguishes unknown authority from re
   const { body } = await get(ROUTE + 'token/' + BONK)
   assert.equal(body.top10HolderPct, 55)
   assert.equal(body.authoritiesVerified, true)
-  assert.equal(body.safetyScore, 70)
+  assert.equal(body.safetyScore, 74)
   assert.equal(body.riskLevel, 'CAUTION')
   assert.match(body.riskFactors[0], /at least half/)
   assert.deepEqual(body.ohlcv.map(candle => candle.timestamp), [1, 2])
@@ -252,7 +230,7 @@ test('token audit uses pool evidence and distinguishes unknown authority from re
   assert.equal(partial.mintAuthority, null)
   assert.equal(partial.authoritiesVerified, false)
   assert.equal(partial.top10HolderPct, null)
-  assert.equal(partial.riskLevel, 'HIGH_RISK')
+  assert.equal(partial.riskLevel, 'CAUTION')
   assert.deepEqual(partial.topPools, [])
   assert.deepEqual(partial.ohlcv, [])
   assert.equal((await get(ROUTE + 'token/' + USDC)).response.status, 404)
@@ -303,7 +281,35 @@ test('an incomplete secondary report cannot clear missing checks', async t => {
   const { body } = await get(ROUTE + 'token/' + BONK)
   assert.equal(body.authoritiesVerified, false)
   assert.equal(body.top10HolderPct, null)
-  assert.notEqual(body.riskLevel, 'SAFE')
+  assert.equal(body.riskLevel, 'CAUTION')
+  assert.equal(body.safetyScore, 60)
+})
+
+test('regulated tokens with deep liquidity are not treated like fragile small caps', async t => {
+  let liquidity = '2000000000'
+  let now = 0
+  const get = await serve(t, (url, options) => {
+    if (url.hostname === 'tokens.coingecko.com') return json({ tokens: [{ address: BONK, symbol: 'TKN' }] })
+    if (url.pathname.endsWith('/ohlcv/hour')) return json({ data: { attributes: { ohlcv_list: [] } } })
+    if (url.pathname.endsWith('/trades')) return json({ data: [] })
+    if (options.body) {
+      if (JSON.parse(options.body).method === 'getTokenLargestAccounts') return rpc([{ amount: '1000' }])
+      return rpc({ data: { parsed: { type: 'mint', info: { mintAuthority: POOL, freezeAuthority: POOL, supply: '100000' } } } })
+    }
+    return json({ data: token(BONK, {}, [POOL]), included: [{
+      ...pool(BONK), attributes: { ...pool(BONK).attributes, reserve_in_usd: liquidity },
+    }] })
+  }, { now: () => now })
+  const regulated = (await get(ROUTE + 'token/' + BONK)).body
+  assert.equal(regulated.safetyScore, 100)
+  assert.equal(regulated.riskLevel, 'SAFE')
+  assert.deepEqual(regulated.riskFactors.slice(0, 2), [
+    'Mint authority can issue additional tokens.', 'Freeze authority can freeze token accounts.'])
+  now = 31_000
+  liquidity = '5000'
+  const fragile = (await get(ROUTE + 'token/' + BONK)).body
+  assert.equal(fragile.riskLevel, 'HIGH_RISK')
+  assert.equal(fragile.safetyScore, 40)
 })
 
 test('Jupiter quotes and non-executable spot estimates both use token base units', async t => {

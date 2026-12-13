@@ -24,3 +24,7 @@
 *.tmp
 *~
 local.properties
+
+/.agents/
+/skills-lock.json
+/publishing/
