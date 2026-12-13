@@ -1,28 +1,27 @@
 # GeckoLens
 
-**Point your Seeker at any Solana token QR or contract — instant CoinGecko rug-check, live DEX depth, tactile risk haptics, gamified Hunter XP, home-screen widget & one-tap MWA signing.**
+**Two Solana tokens call themselves Bonk. Which address did you mean to buy?**
 
-[Download APK](https://github.com/Shijas786/geckolens/releases/download/v1.0.0/geckolens-v1.0.0.apk) · [Demo Video](https://github.com/Shijas786/geckolens/releases/download/v1.0.0/geckolens-demo.mp4) · [Demo video in this repo](docs/geckolens-demo.mp4)
+[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.1.1/geckolens-v1.1.1.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://github.com/Shijas786/geckolens/releases/download/v1.1.1/geckolens-demo.mp4) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
 
-GeckoLens helps you discover long-tail Solana tokens and see what you can verify before acting. Compare liquidity, pool age, trade activity, and token permissions; audit a contract from a QR code; then pin the token or set a price alert. The Safety Score is a heuristic, not a guarantee of safety. Alerts are evaluated while the app is open.
+GeckoLens checks a mint against [CoinGecko’s Solana token list](https://tokens.coingecko.com/solana/all.json) before you connect a wallet. Share a mint from chat, scan a QR code or pick a screenshot. When a ticker matches but the address doesn't, open the listed mint directly from the warning and compare liquidity, pool age, trading activity and token permissions. A listing isn't an endorsement, and the Safety Score is a heuristic, not a guarantee of safety.
 
 ## Verify it in 2 minutes
 
-With Node.js and an Android API 34+ emulator already set up:
+Use an Android device or emulator with internet access. No local server or API key is needed.
 
 | Step | What to do | What to expect |
 | --- | --- | --- |
-| Install APK | Download the [APK](https://github.com/Shijas786/geckolens/releases/download/v1.0.0/geckolens-v1.0.0.apk) and run `adb install -r geckolens-v1.0.0.apk`. | A debug-signed demo build of GeckoLens appears in the launcher. |
-| Run Proxy | From the checkout, run `cd server && npm ci && npm start`, then open GeckoLens. | Radar loads live trending Solana pools via `http://10.0.2.2:8787`. |
-| Scan/Audit | Open **Lens → BONK**, paste a Solana mint, or scan a token QR after granting camera access. | See the risk gauge, chart, DEX activity, Jupiter quote, and **+25 XP** on a completed audit. |
+| Install | Open the signed APK or run `adb install -r geckolens-v1.1.1.apk`. If upgrading from the debug-signed 1.0 demo, uninstall it first (clears local data). | Radar shows Solana pools via the [hosted proxy](https://geckolens-production.up.railway.app/health). |
+| Compare | Scan **01 / BONK** from the [field test](https://geckolens-production.up.railway.app/) in Lens, or save that QR and select **QR from photo**. | Look for **Same ticker, different mint** on `BonkUg…hwWY`. Tap **Inspect listed BONK** to check `DezXAZ…B263`. The list and market data can change. |
 | Connect & Sign via Fake Wallet | Run `npx --yes solana-mobile@latest device install --device emulator-5554 fakewallet` (adjust the device ID as needed). In **Wallet**, tap **Connect with Seeker**, authorize in Fake Wallet, then tap **Sign Verification Message** and authorize signing. | GeckoLens shows the wallet address and Base58 signature. Fake Wallet can report that the dApp identity is unverified; the emulator test used manual authorization. No transaction is submitted. |
-| Pin Widget | Open an audit, tap **Pin to Home Widget**, and confirm in the launcher. | The widget shows the token, price, 24h change, Safety Score, and CoinGecko attribution. |
+| Keep watch | In an audit, tap **Pin widget** and confirm in the launcher, or choose **Set alert** and allow notifications. | Tap the widget to reopen the audit. Price and liquidity alerts run in the foreground and on a best-effort 15-minute Android job schedule. Battery limits and network availability can delay delivery. |
 
 ## Screenshots
 
-| Radar | Token Audit | RWA | Wallet & Alerts | Home-screen widget |
+| Radar | Token audit | RWA | Wallet & alerts | Home-screen widget |
 | --- | --- | --- | --- | --- |
-| ![Live Radar and Hunter Rank](docs/screenshots/01-radar.png) | ![Safety Score gauge, price chart, and Jupiter quote](docs/screenshots/02-audit.png) | ![Tokenized asset prices, spreads, and liquidity](docs/screenshots/03-rwa.png) | ![Fake Wallet address and Base58 signature](docs/screenshots/04-wallet-mwa.png) | ![Pinned token price, change, and Safety Score](docs/screenshots/05-widget.png) |
+| ![Radar and Hunter rank](docs/screenshots/01-radar.png) | ![Different mint warning](docs/screenshots/02-audit.png) | ![Tokenized assets and reference prices](docs/screenshots/03-rwa.png) | ![Fake Wallet address and Base58 signature](docs/screenshots/04-wallet-mwa.png) | ![Pinned price and score](docs/screenshots/05-widget.png) |
 
 ## How CoinGecko API is used
 
@@ -35,7 +34,7 @@ The Android app calls the Express proxy in [`server/`](server/). **Zero API keys
 | `GET /api/solana/new-pools` | Newly launched Solana pools in the same normalized format. |
 | `GET /api/solana/search?q=...` | Solana pool search by token or contract. |
 | `GET /api/solana/rwa` | On-chain markets and CoinGecko reference prices for assets such as USDY, XAUt0, and SPYx. |
-| `GET /api/solana/token/:mint` | Token metadata, top pools, hourly candles, and recent trades, combined with Solana RPC authority and holder checks for the Safety Score. Missing checks are shown as unverified. |
+| `GET /api/solana/token/:mint` | CoinGecko mint identity, same-symbol matches, token metadata, top pools, hourly candles and recent trades, combined with Solana authority and holder checks. Missing checks are shown as unverified. |
 | `GET /api/solana/quote?inputMint=...&outputMint=...&amount=...` | Jupiter quote; if unavailable, a CoinGecko spot estimate is clearly labeled and cannot be used to sign a quote proof. Amount is in input-token base units. |
 | `GET /api/solana/fiat-rates` | CoinGecko SOL and USDC rates in USD, EUR, INR, GBP, and JPY. |
 | `GET /api/solana/wallet/:address/seeker` | SOL balance, SGT ownership, and SKR holdings via Solana mainnet RPC. |
@@ -48,7 +47,7 @@ The proxy coalesces duplicate in-flight requests and caches successful responses
 - **Seeker Connect / Mobile Wallet Adapter:** Connect, authorize, and sign an off-chain verification message or Jupiter quote proof. The emulator flow was verified with the official Solana Mobile Fake Wallet. Signing a quote proof does not execute a swap.
 - **SGT and SKR:** The proxy verifies Token-2022 Seeker Genesis Token group membership and reads SKR holdings on-chain. Fake Wallet can demonstrate connect and sign without holding either token.
 - **Solana Pay:** Generate a payment QR with a recipient and SOL amount calculated from a CoinGecko fiat rate. Creating a QR does not send funds.
-- **Solana dApp Store:** [`publishing/config.yaml`](publishing/config.yaml) contains publishing metadata. Store submission still requires a signed production build and a reachable HTTPS proxy.
+- **Solana dApp Store:** [`publishing/config.yaml`](publishing/config.yaml) contains draft publishing metadata. The signed release and [Android association](https://geckolens-production.up.railway.app/.well-known/assetlinks.json) use the same signing certificate. Not yet listed in the store.
 
 ## Setup & Run
 
@@ -75,4 +74,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.geckolens/.MainActivity
 ```
 
-The prebuilt APK targets the Android emulator's host alias, `http://10.0.2.2:8787`. For a physical Seeker, rebuild against a trusted HTTPS proxy with `./gradlew assembleDebug -PproxyBaseUrl=https://your-proxy.example`. For a local USB test, use `adb reverse tcp:8787 tcp:8787` and rebuild with `-PproxyBaseUrl=http://localhost:8787`. Allow notifications to see **Wallet → Test Alert Now**.
+The default is `https://geckolens-production.up.railway.app`. For a local emulator proxy, rebuild with `./gradlew assembleDebug -PproxyBaseUrl=http://10.0.2.2:8787`. For a local USB test, use `adb reverse tcp:8787 tcp:8787` and rebuild with `-PproxyBaseUrl=http://localhost:8787`. Allow notifications to see **Wallet → Test Alert Now**.
+
+The server can fall back to DEX Screener, Jupiter and RugCheck when upstream data is limited. Some audits may lack charts, trades or holder data. Android labels delayed market data; a delayed or unavailable registry result should be rechecked before acting. The app does not submit swaps or request private keys.
