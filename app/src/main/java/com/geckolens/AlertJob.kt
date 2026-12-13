@@ -63,7 +63,11 @@ internal class AlertStore(private val context: Context) {
                 val watching = alert.metric == AlertMetric.WATCH
                 val title = "${alert.symbol} · ${alert.metric.label}" + if (watching) "" else " $${alert.target}"
                 val detail = if (watching) (alert.changes(audit) + listOfNotNull(exit)).joinToString(" · ") else "Now $${observed}"
-                val sent = AlertNotifier.post(context, alert.hashCode(), title, "$detail · Tap to audit · $ATTRIBUTION", mint)
+                val source = if (audit.source.contains("DEX Screener") &&
+                    (audit.source == "DEX Screener" || alert.metric != AlertMetric.PRICE_ABOVE)) {
+                    "Source: DEX Screener"
+                } else ATTRIBUTION
+                val sent = AlertNotifier.post(context, alert.hashCode(), title, "$detail · Tap to audit · $source", mint)
                 alert.copy(triggered = sent)
             }
             if (updated != current) save(updated)

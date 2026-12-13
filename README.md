@@ -2,7 +2,7 @@
 
 **Two Solana tokens call themselves Bonk. Which address did you mean to buy?**
 
-[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.2.0/geckolens-v1.2.0.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://youtu.be/77TxSQGkfwY) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
+[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.2.1/geckolens-v1.2.1.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://youtu.be/77TxSQGkfwY) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
 
 GeckoLens checks a mint against [CoinGecko’s Solana token list](https://tokens.coingecko.com/solana/all.json) before you connect a wallet. Share a mint from chat, scan a QR code or pick a screenshot. When a ticker matches but the address doesn't, open the listed mint directly from the warning and compare liquidity, pool age, trading activity and token permissions. A listing isn't an endorsement, and the Safety Score is a heuristic, not a guarantee of safety.
 
@@ -12,7 +12,7 @@ Use an Android device or emulator with internet access. No local server or API k
 
 | Step | What to do | What to expect |
 | --- | --- | --- |
-| Install | Open the signed APK or run `adb install -r geckolens-v1.2.0.apk`. If upgrading from the debug-signed 1.0 demo, uninstall it first (clears local data). | Radar shows Solana pools via the [hosted proxy](https://geckolens-production.up.railway.app/health). |
+| Install | Open the signed APK or run `adb install -r geckolens-v1.2.1.apk`. If upgrading from the debug-signed 1.0 demo, uninstall it first (clears local data). | Radar shows Solana pools via the [hosted proxy](https://geckolens-production.up.railway.app/health). |
 | Compare | Tap **The Bonk challenge** on Radar before adding watchlist pins, or scan **01 / BONK** from the [field test](https://geckolens-production.up.railway.app/) in Lens. | Look for **Same ticker, different mint** on `BonkUg…hwWY`. Tap **Compare with listed BONK** to check `DezXAZ…B263` side by side. Send both addresses back to chat via the share sheet. The list and market data can change. |
 | Connect & Sign via Fake Wallet | Run `npx --yes solana-mobile@latest device install --device emulator-5554 fakewallet` (adjust the device ID as needed). In **Wallet**, tap **Connect with Seeker**, authorize in Fake Wallet, then tap **Sign Verification Message** and authorize signing. | GeckoLens shows the wallet address and Base58 signature. Fake Wallet can report that the dApp identity is unverified; the emulator test used manual authorization. No transaction is submitted. |
 | Keep watch | In an audit, tap **Pin widget** and confirm in the launcher, or choose **Set alert** and allow notifications. | Tap the widget to reopen the audit. Price and liquidity alerts run in the foreground and on a best-effort 15-minute Android job schedule. Battery limits and network availability can delay delivery. |
@@ -59,7 +59,7 @@ The Android app calls the Express proxy in [`server/`](server/). **Zero API keys
 | `GET /api/solana/fiat-rates` | CoinGecko SOL and USDC rates in USD, EUR, INR, GBP, and JPY. |
 | `GET /api/solana/wallet/:address/seeker` | SOL balance, SGT ownership, and SKR holdings via Solana mainnet RPC. |
 
-The proxy coalesces duplicate in-flight requests and caches successful responses in memory for 30 seconds. Eligible market reads can serve last-known data on upstream failure; expired quotes and wallet verification results are never served. `X-Geckolens-Cache` reports `HIT`, `MISS`, or `STALE`. **Powered by CoinGecko API** appears in Radar, the Token Audit footer, RWA, and the widget (compact widget label: **Powered by CoinGecko**).
+The proxy coalesces duplicate in-flight requests and caches successful responses in memory for 30 seconds. Eligible market reads can serve last-known data on upstream failure; expired quotes and wallet verification results are never served. `X-Geckolens-Cache` reports `HIT`, `MISS`, or `STALE`. **Powered by CoinGecko API** appears alongside the data, including Solana Pay conversions and all three widgets. Widget refreshes run as Android jobs with the same 22-second read timeout as in-app audits. “Last known” marks saved values after an unsuccessful refresh. DEX Screener fallback data is labeled separately.
 
 ## How Solana Mobile is used
 

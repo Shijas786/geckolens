@@ -65,7 +65,7 @@ internal fun parseMint(value: String): String? {
     val candidate = if (input.startsWith("solana:", ignoreCase = true)) {
         val uri = runCatching { URI(input) }.getOrNull() ?: return null
         uri.rawSchemeSpecificPart.substringAfter('?', "").split('&')
-            .firstOrNull { it.startsWith("spl-token=") }?.substringAfter('=') ?: return null
+            .singleOrNull { it.startsWith("spl-token=") }?.substringAfter('=') ?: return null
     } else input
     return candidate.takeIf {
         it.matches(Regex("[1-9A-HJ-NP-Za-km-z]{32,44}")) &&

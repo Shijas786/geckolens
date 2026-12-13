@@ -41,7 +41,13 @@ data class Audit(
 data class Quote(
     val inputMint: String, val outputMint: String, val inAmount: String, val outAmount: String,
     val source: String, val isEstimate: Boolean, val priceImpactPct: Double?,
-)
+) {
+    fun outputLabel(decimals: Int?, symbol: String): String {
+        if (decimals == null) return "$outAmount base units"
+        val units = outAmount.toBigDecimal().movePointLeft(decimals).stripTrailingZeros().toPlainString()
+        return "$units $symbol"
+    }
+}
 data class FiatRates(val solana: Map<String, Double>, val usdc: Map<String, Double>)
 data class SeekerStatus(val solBalance: Double, val hasSgt: Boolean, val hasSkr: Boolean, val skrBalance: Double, val tier: String)
 data class Holding(val mint: String, val amount: String, val decimals: Int, val symbol: String,

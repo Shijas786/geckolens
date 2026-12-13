@@ -31,10 +31,18 @@ class GeckoLensTest {
     fun qrInputAcceptsMintsButDoesNotMistakePaymentRecipientForAMint() {
         assertEquals(SOL_MINT, parseMint("  $SOL_MINT  "))
         assertEquals(SOL_MINT, parseMint("solana:recipient?amount=2&spl-token=$SOL_MINT"))
+        assertNull(parseMint("solana:recipient?spl-token=$SOL_MINT&spl-token=$USDC_MINT"))
         assertNull(parseMint("solana:$SOL_MINT?amount=2"))
         assertNull(parseMint("https://example.com/$SOL_MINT"))
         assertNull(parseMint(""))
         assertNull(parseMint("1".repeat(44)))
+    }
+
+    @Test
+    fun quoteReviewNeverPresentsRawAmountsAsWholeTokens() {
+        val quote = Quote(SOL_MINT, USDC_MINT, "10000000", "501000", "Jupiter", false, null)
+        assertEquals("501000 base units", quote.outputLabel(null, "USDC"))
+        assertEquals("0.501 USDC", quote.outputLabel(6, "USDC"))
     }
 
     @Test
