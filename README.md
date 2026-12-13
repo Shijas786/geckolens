@@ -76,7 +76,7 @@ cp .env.example .env
 npm start
 ```
 
-In another terminal, verify it with `curl http://localhost:8787/health`. For proxy checks, run `npm run check && npm test` from `server/`.
+In another terminal, verify it with `curl http://localhost:8787/health`. For proxy checks, run `npm run check && npm test` from `server/`. When the data proxy uses HTTP, shared receipts still use the hosted HTTPS verifier because Web Crypto requires a secure context.
 
 ### Android app
 

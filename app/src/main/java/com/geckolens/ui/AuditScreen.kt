@@ -333,7 +333,7 @@ private fun MintReceiptPanel(host: ComponentActivity, model: MainViewModel, wall
             confirmButton = { TextButton(onClick = {
                 review = null
                 model.signMessage(host, draft.message) { signature ->
-                    receipt = BuildConfig.PROXY_BASE_URL.trimEnd('/') + "/receipt.html#" + draft.fragment(signature)
+                    receipt = BuildConfig.RECEIPT_URL + "#" + draft.fragment(signature)
                 }
             }) { Text("Open wallet") } })
     }

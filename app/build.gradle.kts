@@ -13,7 +13,10 @@ android {
         targetSdk = 37
         versionCode = 4
         versionName = "1.2.0"
-        val proxyBaseUrl = providers.gradleProperty("proxyBaseUrl").getOrElse("https://geckolens-production.up.railway.app")
+        val hostedUrl = "https://geckolens-production.up.railway.app"
+        val proxyBaseUrl = providers.gradleProperty("proxyBaseUrl").getOrElse(hostedUrl)
+        val verifier = if (proxyBaseUrl.startsWith("https://")) proxyBaseUrl.trimEnd('/') else hostedUrl
+        buildConfigField("String", "RECEIPT_URL", "\"$verifier/receipt.html\"")
         buildConfigField("String", "PROXY_BASE_URL", "\"${proxyBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
