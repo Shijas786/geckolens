@@ -6,31 +6,31 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -38,13 +38,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geckolens.MainViewModel
 import com.geckolens.WalletUiState
@@ -64,52 +65,92 @@ internal fun AuditScreen(
     state: Load<Audit>, retry: () -> Unit, show: (String) -> Unit,
 ) {
     val audit = (state as? Load.Ready)?.data
+    LaunchedEffect(audit?.mint) {
+        if (audit != null) FeedbackEngine.play(host, audit.risk)
+    }
     var pay by rememberSaveable(audit?.mint) { mutableStateOf(false) }
     var setAlert by rememberSaveable(audit?.mint) { mutableStateOf(false) }
     val pinned by model.pinned.collectAsStateWithLifecycle()
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         show(if (granted) "Alert saved." else "Alert saved. Enable notifications to receive it.")
     }
-    LazyColumn(modifier, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val inset = Modifier.padding(horizontal = 17.dp)
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 7.dp, end = 18.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { model.closeAudit() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Close audit") }
-                Eyebrow("TOKEN AUDIT")
+                Text("Token audit", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Attribution()
             }
         }
-        if (audit == null) item { StatusPanel(state, "No token selected.", retry) }
+        if (audit == null) item {
+            if (state is Load.Loading) {
+                Column(Modifier.fillMaxWidth().padding(top = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Valley {
+                        Pip(Modifier.align(Alignment.Center).size(206.dp), searching = true)
+                    }
+                    Display("Checking mint", 23)
+                    LinearProgressIndicator(Modifier.padding(top = 20.dp).width(146.dp), trackColor = Raised)
+                }
+            } else Box(inset) { StatusPanel(state, "No token selected.", retry) }
+        }
         if (audit != null) {
             item {
-                PageHeading("ON-CHAIN RISK REPORT", "${audit.symbol} · ${audit.name}", audit.mint)
-            }
-            item { SafetyGauge(audit) }
-            item { Checklist(audit) }
-            item { PriceChart(audit) }
-            item { SwapPanel(host, model, wallet, audit) }
-            item {
-                Panel {
-                    Eyebrow("ACTIONS")
-                    OutlinedButton(onClick = { pay = true; model.loadFiat() }, modifier = Modifier.fillMaxWidth()) { Text("Solana Pay QR") }
-                    OutlinedButton(onClick = { setAlert = true }, modifier = Modifier.fillMaxWidth()) { Text("Set Price Alert") }
-                    OutlinedButton(onClick = {
-                        val requested = model.pinToken(audit)
-                        show(if (requested) "Widget updated or awaiting launcher confirmation." else "Saved. Add GeckoLens from your launcher’s widget picker.")
-                    }, modifier = Modifier.fillMaxWidth()) { Text(if (pinned == audit.mint) "Update Home Widget" else "Pin to Home Widget") }
+                Row(inset.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TokenMark(audit.mint, audit.symbol, Modifier.size(49.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(audit.symbol, style = MaterialTheme.typography.titleLarge)
+                        Text(audit.name, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(price(audit.price), style = MaterialTheme.typography.titleMedium)
+                        Text("24h  ${percent(audit.change)}", color = changeColor(audit.change),
+                            style = MaterialTheme.typography.labelLarge)
+                    }
                 }
+                SelectionContainer {
+                    Text(audit.mint, inset.padding(top = 7.dp), style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+                SafetyGauge(audit)
+                Text("${audit.source} · ${audit.checksSource}\nChecks aren’t a guarantee of safety.", inset,
+                    style = MaterialTheme.typography.bodySmall, color = Muted)
             }
-            item { Eyebrow("RECENT DEX TRADES") }
-            if (audit.trades.isEmpty()) item { StatusPanel(Load.Idle, "No recent trades available.") }
-            items(audit.trades.take(12)) { trade ->
-                Panel {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        val buy = trade.kind.equals("buy", true)
-                        Badge(trade.kind.uppercase(), if (buy) SolanaMint else RiskCoral)
-                        Metric("Size (USD)", compact(trade.volume))
-                        Metric("Token price", price(trade.price))
+            item {
+                Row(inset.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AuditAction("Pay QR", "Solana Pay QR", Icons.Outlined.QrCode, SolanaViolet) {
+                        pay = true
+                        model.loadFiat()
+                    }
+                    AuditAction("Set alert", "Set Price Alert", Icons.Outlined.NotificationsNone, CautionAmber) {
+                        setAlert = true
+                    }
+                    val pinnedHere = pinned == audit.mint
+                    AuditAction(if (pinnedHere) "Update" else "Pin widget",
+                        if (pinnedHere) "Update Home Widget" else "Pin to Home Widget",
+                        Icons.Outlined.Widgets, GeckoLime) {
+                        if (audit.stale) show("Refresh the audit before pinning a token.")
+                        else {
+                            val requested = model.pinToken(audit)
+                            show(if (requested) "Widget updated or awaiting launcher confirmation." else "Saved. Add GeckoLens from your launcher’s widget picker.")
+                        }
                     }
                 }
             }
-            item { Attribution() }
+            item { Box(inset) { Checklist(audit) } }
+            item { Box(inset) { PriceChart(audit) } }
+            item { Box(inset) { SwapPanel(host, model, wallet, audit) } }
+            item { Text("Recent DEX trades", inset.padding(top = 6.dp), style = MaterialTheme.typography.titleLarge) }
+            if (audit.trades.isEmpty()) item { Box(inset) { StatusPanel(Load.Idle, "No recent trades available.") } }
+            items(audit.trades.take(12)) { trade ->
+                Row(inset.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    val buy = trade.kind.equals("buy", true)
+                    Box(Modifier.weight(.8f)) { Badge(trade.kind.uppercase(), if (buy) SolanaMint else RiskCoral) }
+                    Metric("Size (USD)", compact(trade.volume), Modifier.weight(.9f))
+                    Metric("Token price", price(trade.price), Modifier.weight(1.3f))
+                }
+            }
+            item { Box(inset) { Attribution() } }
         }
     }
     if (pay) PayDialog(model, wallet.address) { pay = false }
@@ -123,56 +164,68 @@ internal fun AuditScreen(
 }
 
 @Composable
-private fun SafetyGauge(audit: Audit) {
-    val context = LocalContext.current
-    val color = riskColor(audit.risk)
-    var target by remember(audit.mint) { mutableFloatStateOf(0f) }
-    val score = animateFloatAsState(target, spring(dampingRatio = .82f, stiffness = Spring.StiffnessVeryLow), label = "Safety score")
-    val sparks = rememberInfiniteTransition(label = "Safety sparks").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(3400, easing = LinearEasing)), label = "Spark phase",
-    )
-    LaunchedEffect(audit.mint) {
-        target = audit.score.toFloat().coerceIn(0f, 100f)
-        FeedbackEngine.play(context, audit.risk)
+private fun RowScope.AuditAction(label: String, description: String, icon: ImageVector, color: Color, action: () -> Unit) {
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(19.dp)).background(Elevated)
+        .clickable(onClick = action).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, description, tint = color)
+        Text(label, style = MaterialTheme.typography.labelMedium)
     }
-    Panel {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Eyebrow("SAFETY SCORE")
-            Badge(audit.risk.label, color)
+}
+
+@Composable
+private fun SafetyGauge(audit: Audit) {
+    val color = riskColor(audit.risk)
+    val score = remember(audit.mint) { Animatable(0f) }
+    LaunchedEffect(audit.mint) {
+        score.animateTo(audit.score.toFloat().coerceIn(0f, 100f), tween(850))
+    }
+    Box(Modifier.fillMaxWidth().height(200.dp)) {
+        Canvas(Modifier.matchParentSize()) {
+            drawRect(Brush.radialGradient(listOf(color.copy(alpha = .21f), Color.Transparent),
+                Offset(size.width * .73f, size.height * .56f), size.height * .62f))
         }
-        Box(Modifier.fillMaxWidth().height(147.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(147.dp)) {
-                val stroke = 10.dp.toPx()
-                val top = Offset(stroke, stroke)
-                val bounds = Size(size.width - 2 * stroke, size.height - 2 * stroke)
-                val sweep = 2.6f * score.value.coerceIn(0f, 100f)
-                drawCircle(Brush.radialGradient(listOf(color.copy(alpha = .17f), Color.Transparent), center,
-                    size.minDimension / 2))
-                drawArc(Border, 140f, 260f, false, top, bounds, style = Stroke(stroke, cap = StrokeCap.Round))
-                if (sweep > 0f) {
-                    drawArc(color.copy(alpha = .19f), 140f, sweep, false, top, bounds,
-                        style = Stroke(stroke * 1.65f, cap = StrokeCap.Round))
-                    drawArc(color, 140f, sweep, false, top, bounds, style = Stroke(stroke, cap = StrokeCap.Round))
-                    repeat(9) { index ->
-                        val phase = (sparks.value + index / 9f) % 1f
-                        val angle = Math.toRadians((140f + sweep * phase).toDouble())
-                        val distance = bounds.width / 2 + 7.dp.toPx() + (index % 3).dp.toPx()
-                        val point = center + Offset(kotlin.math.cos(angle).toFloat() * distance, kotlin.math.sin(angle).toFloat() * distance)
-                        drawCircle(color.copy(alpha = (1f - phase) * .6f), (1f + index % 2 * .55f).dp.toPx(), point)
+        Row(Modifier.fillMaxSize().padding(horizontal = 19.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1.12f).height(181.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val radius = size.minDimension * .45f
+                    drawCircle(color.copy(alpha = .07f), radius * .84f)
+                    val start = 135f
+                    val arc = 270f
+                    repeat(50) { i ->
+                        val angle = Math.toRadians((start + arc * i / 49).toDouble())
+                        val direction = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+                        val active = (i * 2) < score.value
+                        drawLine(if (active) color else Border, center + direction * (radius * .89f),
+                            center + direction * radius, 3.dp.toPx(), StrokeCap.Round)
                     }
+                    val angle = Math.toRadians((start + arc * score.value / 100f).toDouble())
+                    val end = center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * radius * .95f
+                    drawCircle(color.copy(alpha = .2f), 12.dp.toPx(), end)
+                    drawCircle(color, 6.dp.toPx(), end)
+                    drawCircle(Ink, 3.dp.toPx(), end)
                 }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Display(score.value.roundToInt().toString(), 39, color = color)
+                    Text("out of 100", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                Text("Safety score", Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    style = MaterialTheme.typography.labelLarge)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(score.value.roundToInt().coerceIn(0, 100).toString(), color = color, fontSize = 39.sp, fontWeight = FontWeight.Bold)
-                Text("out of 100", color = Muted, style = MaterialTheme.typography.labelSmall)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val reaction = remember(audit.mint) { Animatable(0f) }
+                LaunchedEffect(audit.mint) { reaction.animateTo(1f, tween(1050)) }
+                Pip(Modifier.size(132.dp).graphicsLayer {
+                    val wave = kotlin.math.sin(reaction.value * 4 * Math.PI).toFloat() * (1f - reaction.value)
+                    when (audit.risk) {
+                        RiskLevel.HIGH_RISK -> translationX = 14.dp.toPx() * wave
+                        RiskLevel.CAUTION -> rotationZ = wave * 20f
+                        RiskLevel.SAFE -> translationY = -24.dp.toPx() * kotlin.math.abs(wave)
+                    }
+                })
+                Badge(audit.risk.label, color)
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            Metric("Token price", price(audit.price), Modifier.weight(1f))
-            Metric("24h change", percent(audit.change), Modifier.weight(1f), changeColor(audit.change))
-            Metric("Liquidity", compact(audit.liquidity), Modifier.weight(1f))
-        }
-        Text("A market and on-chain risk snapshot, not a guarantee of safety.", color = Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -184,7 +237,11 @@ private fun Checklist(audit: Audit) {
         runCatching { Duration.between(Instant.parse(it), Instant.now()).toHours().coerceAtLeast(0) }.getOrNull()
     }
     Panel {
-        Eyebrow("SECURITY CHECKLIST")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Shield, null, Modifier.size(21.dp), tint = GeckoLime)
+            Spacer(Modifier.width(8.dp))
+            Text("Security checklist", style = MaterialTheme.typography.titleMedium)
+        }
         listOf(
             "Mint authority" to authority(audit.mintAuthority), "Freeze authority" to authority(audit.freezeAuthority),
             "Top-10 token accounts" to (audit.topHolders?.let { "${"%.2f".format(it)}%" } ?: "Unverified"),
@@ -193,12 +250,19 @@ private fun Checklist(audit: Audit) {
             "Buy / sell pressure" to (if (pool?.buys != null && pool.sells != null) "${pool.buys} / ${pool.sells} (24h)" else "Unavailable"),
         ).forEach { (name, value) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(name, color = Muted)
-                Text(value, color = if (value == "Active") RiskCoral else Ink)
+                Text(name, Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodyMedium)
+                val color = when (value) {
+                    "Revoked" -> SolanaMint
+                    "Active" -> RiskCoral
+                    "Unverified", "Unavailable" -> CautionAmber
+                    else -> Ink
+                }
+                Text(value, color = color, style = MaterialTheme.typography.labelLarge)
             }
         }
         PressureBar(pool?.buys, pool?.sells)
-        audit.factors.forEach { Text("• $it", color = CautionAmber, style = MaterialTheme.typography.bodySmall) }
+        audit.factors.forEach { Text(it, Modifier.fillMaxWidth().background(CautionAmber.copy(alpha = .08f), RoundedCornerShape(13.dp))
+            .padding(11.dp), color = CautionAmber, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -211,7 +275,7 @@ private fun PriceChart(audit: Audit) {
         else audit.trades.take(100).asReversed().mapNotNull { it.price }
     }
     Panel {
-        Eyebrow("PRICE ACTION")
+        Text("Price action", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(candles, { candles = true }, { Text("24h OHLCV") })
             FilterChip(!candles, { candles = false }, { Text("Trade price") })
@@ -220,31 +284,71 @@ private fun PriceChart(audit: Audit) {
         else {
             val index = selected.takeIf { it in points.indices } ?: points.lastIndex
             val candle = audit.candles.getOrNull(index).takeIf { candles }
-            Text(price(points[index]), fontWeight = FontWeight.Bold)
+            Text(price(points[index]), style = MaterialTheme.typography.titleLarge)
+            val reveal = remember(points, candles) { Animatable(0f) }
+            LaunchedEffect(reveal) { reveal.animateTo(1f, tween(680)) }
+            val minimum = if (candles) audit.candles.minOf { it.low } else points.min()
+            val maximum = if (candles) audit.candles.maxOf { it.high } else points.max()
+            val range = maximum - minimum
+            val tint = if (points.last() < points.first()) RiskCoral else SolanaMint
+            fun inspect(x: Float, width: Int) {
+                selected = (x / width * points.size).toInt().coerceIn(points.indices)
+            }
+            Canvas(Modifier.fillMaxWidth().height(158.dp)
+                .pointerInput(points) { detectTapGestures { inspect(it.x, size.width) } }
+                .pointerInput(points) { detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    inspect(change.position.x, size.width)
+                } }) {
+                val step = size.width / points.size
+                fun x(i: Int) = (i + .5f) * step
+                fun y(value: Double) = size.height *
+                    if (range == 0.0) .5f else .91f - ((value - minimum) / range).toFloat() * .82f
+                repeat(5) { i ->
+                    val top = size.height * (.09f + .205f * i)
+                    drawLine(Border, Offset(0f, top), Offset(size.width, top), 1.dp.toPx())
+                }
+                clipRect(right = size.width * reveal.value) {
+                    if (candles) {
+                        audit.candles.forEachIndexed { i, bar ->
+                            val color = if (bar.close >= bar.open) SolanaMint else RiskCoral
+                            drawLine(color, Offset(x(i), y(bar.low)), Offset(x(i), y(bar.high)), 1.dp.toPx())
+                            val top = y(maxOf(bar.close, bar.open))
+                            val height = (y(minOf(bar.close, bar.open)) - top).coerceAtLeast(1.dp.toPx())
+                            drawRect(color, Offset(x(i) - step * .31f, top), Size(step * .62f, height))
+                        }
+                    } else {
+                        val line = Path().apply {
+                            moveTo(x(0), y(points.first()))
+                            points.forEachIndexed { i, value -> lineTo(x(i), y(value)) }
+                        }
+                        val fill = Path().apply {
+                            addPath(line)
+                            lineTo(x(points.lastIndex), size.height)
+                            lineTo(x(0), size.height)
+                            close()
+                        }
+                        drawPath(fill, Brush.verticalGradient(listOf(tint.copy(alpha = .32f), Color.Transparent)))
+                        drawPath(line, tint, style = Stroke(2.dp.toPx()))
+                    }
+                    val at = Offset(x(index), y(points[index]))
+                    drawLine(Muted, Offset(at.x, 0f), Offset(at.x, size.height), 1.dp.toPx())
+                    drawCircle(Ink.copy(alpha = .25f), 8.dp.toPx(), at)
+                    drawCircle(Ink, 4.dp.toPx(), at)
+                }
+            }
             if (candle != null) {
-                Text("O ${price(candle.open)}  H ${price(candle.high)}  L ${price(candle.low)}", color = Muted)
-                Text("C ${price(candle.close)}  •  Vol ${compact(candle.volume)}", color = Muted)
+                Row(Modifier.fillMaxWidth()) {
+                    Metric("Open", price(candle.open), Modifier.weight(1f))
+                    Metric("High", price(candle.high), Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    Metric("Low", price(candle.low), Modifier.weight(1f))
+                    Metric("Close", price(candle.close), Modifier.weight(1f))
+                }
+                Text("Volume  ${compact(candle.volume)}", style = MaterialTheme.typography.labelMedium)
             }
-            Canvas(Modifier.fillMaxWidth().height(126.dp).background(Obsidian)
-                .pointerInput(points) { detectTapGestures { selected = ((it.x / size.width) * points.lastIndex).roundToInt().coerceIn(points.indices) } }) {
-                val minimum = points.min()
-                val range = (points.max() - minimum).takeIf { it > 0 } ?: 1.0
-                val offsets = points.mapIndexed { i, value ->
-                    Offset(size.width * i / points.lastIndex.coerceAtLeast(1), size.height * (0.87f - (value - minimum).toFloat() / range.toFloat() * .74f))
-                }
-                val line = Path().apply {
-                    moveTo(offsets[0].x, offsets[0].y)
-                    offsets.drop(1).forEach { lineTo(it.x, it.y) }
-                }
-                val fill = Path().apply {
-                    addPath(line); lineTo(offsets.last().x, size.height); lineTo(offsets[0].x, size.height); close()
-                }
-                drawPath(fill, Brush.verticalGradient(listOf(SolanaMint.copy(alpha = .38f), Obsidian)))
-                drawPath(line, SolanaMint, style = Stroke(2.dp.toPx()))
-                drawLine(Border, Offset(offsets[index].x, 0f), Offset(offsets[index].x, size.height))
-                drawCircle(SolanaMint, 4.dp.toPx(), offsets[index])
-            }
-            Text("Tap chart to inspect a price point.", style = MaterialTheme.typography.labelSmall, color = Muted)
+            Text("Tap or drag to inspect prices.", style = MaterialTheme.typography.labelSmall, color = Muted)
         }
     }
 }
@@ -260,12 +364,12 @@ private fun SwapPanel(host: ComponentActivity, model: MainViewModel, wallet: Wal
         audit.decimals?.let { amountOut.movePointLeft(it).stripTrailingZeros().toPlainString() }
     }
     Panel {
-        Eyebrow("JUPITER SWAP & MWA SIGN", SolanaViolet)
+        Text("Jupiter quote", color = SolanaViolet, style = MaterialTheme.typography.titleMedium)
         if (audit.mint == SOL_MINT) Text("Choose a different token to quote against SOL.", color = Muted)
         else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(50_000_000L to "0.05", 100_000_000L to "0.1", 500_000_000L to "0.5").forEach { (value, label) ->
-                    FilterChip(amount == value, { amount = value }, { Text("$label SOL") })
+                    FilterChip(amount == value, { amount = value }, { Text("$label SOL", style = MaterialTheme.typography.labelMedium) }, modifier = Modifier.weight(1f))
                 }
             }
             if (data == null) StatusPanel(quote, "Select an amount to request a quote.") { model.getQuote(audit.mint, amount) }
@@ -275,9 +379,21 @@ private fun SwapPanel(host: ComponentActivity, model: MainViewModel, wallet: Wal
                 data.priceImpactPct?.let { Text("Price impact: ${percent(it)}", color = Muted) }
                 Text("Signs an off-chain proof of the displayed quote. It does not execute or authorize a swap.", color = Muted)
                 SpringButton(onClick = { review = true }, enabled = wallet.address != null && !wallet.isLoading && !data.isEstimate) {
-                    Text("Sign Swap via Seeker/MWA")
+                    Text("Sign quote via Seeker/MWA")
                 }
-                if (wallet.address == null) Text("Connect a wallet from the Wallet tab.", color = Muted)
+                if (wallet.address == null) TextButton(onClick = { model.connect(host) }, enabled = !wallet.isLoading) {
+                    Text("Connect with Seeker")
+                }
+                if (!data.isEstimate && !audit.stale) {
+                    OutlinedButton(onClick = {
+                        val uri = android.net.Uri.parse("https://jup.ag/swap/SOL-${audit.mint}")
+                        try {
+                            host.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            android.widget.Toast.makeText(host, "Install a browser to open Jupiter.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("Review swap on Jupiter ↗") }
+                }
             }
         }
         wallet.message?.let { if (it.startsWith("Signature:") || it.startsWith("Failed:")) Text(it, color = Muted) }
@@ -341,7 +457,7 @@ private fun AlertDialogForm(audit: Audit, close: () -> Unit, onAdd: (PriceAlert)
                 }
                 OutlinedTextField(value, { value = it }, label = { Text("Target (USD)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                Text("Checked while GeckoLens is open.", color = Muted)
+                Text("Checked every minute in-app. Android schedules background checks about every 15 minutes and may delay them.", color = Muted)
             }
         }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
         confirmButton = { Button(onClick = { target?.let { onAdd(PriceAlert(audit.mint, audit.symbol, it, metric)) } },

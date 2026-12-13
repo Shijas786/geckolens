@@ -21,9 +21,14 @@ class GeckoLensApi(
     suspend fun search(query: String) = pools(get("search?q=${encode(query)}"))
     suspend fun rwa() = JSONArray(get("rwa")).objects {
         Rwa(getString("mint"), getString("symbol"), getString("name"), getString("category"),
-            number("priceUsd"), number("referencePriceUsd"), number("spreadPct"), number("priceChange24h"), number("liquidityUsd"))
+            number("priceUsd"), number("referencePriceUsd"), number("spreadPct"), number("priceChange24h"), number("liquidityUsd"),
+            text("source") ?: "CoinGecko")
     }
-    suspend fun audit(mint: String) = parseAudit(JSONObject(get("token/${encode(mint)}")))
+    suspend fun audit(mint: String): Audit {
+        var stale = false
+        val body = get("token/${encode(mint)}") { stale = true }
+        return parseAudit(JSONObject(body)).also { require(it.mint == mint) }.copy(stale = stale)
+    }
     suspend fun quote(input: String, output: String, lamports: Long) =
         JSONObject(get("quote?inputMint=${encode(input)}&outputMint=${encode(output)}&amount=$lamports")).run {
             Quote(getString("inputMint"), getString("outputMint"), getString("inAmount"), getString("outAmount"),
@@ -37,7 +42,7 @@ class GeckoLensApi(
             getBoolean("hasSkrToken"), getDouble("skrBalance"), getString("seekerTier"))
     }
 
-    private suspend fun get(path: String): String = withContext(Dispatchers.IO) {
+    private suspend fun get(path: String, onStale: (() -> Unit)? = null): String = withContext(Dispatchers.IO) {
         val suffix = if (path.startsWith('/')) path else "/api/solana/$path"
         val connection = URI.create(baseUrl.trimEnd('/') + suffix).toURL().openConnection() as HttpURLConnection
         try {
@@ -49,6 +54,10 @@ class GeckoLensApi(
             if (status !in 200..299) {
                 val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw IOException(runCatching { JSONObject(body).getString("error") }.getOrDefault("GeckoLens API unavailable ($status)."))
+            }
+            if (connection.getHeaderField("X-Geckolens-Cache") == "STALE") {
+                if (onStale == null) throw IOException("Feed delayed. Try refreshing in a moment.")
+                onStale()
             }
             connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
@@ -64,7 +73,8 @@ internal fun pools(json: String) = JSONArray(json).objects { parsePool(this) }
 private fun parsePool(json: JSONObject, mint: String? = null) = with(json) {
     Pool(getString("poolAddress"), mint ?: text("mint").orEmpty(), text("symbol") ?: "Unknown", text("name") ?: "Unknown pool",
         number("priceUsd"), number("priceChange24h"), number("liquidityUsd"), number("volume24h"),
-        number("buys24h")?.toInt(), number("sells24h")?.toInt(), text("poolCreatedAt"), text("dexName"))
+        number("buys24h")?.toInt(), number("sells24h")?.toInt(), text("poolCreatedAt"), text("dexName"),
+        text("source") ?: "CoinGecko")
 }
 
 internal fun parseAudit(json: JSONObject) = with(json) {
@@ -81,6 +91,7 @@ internal fun parseAudit(json: JSONObject) = with(json) {
             Trade(getString("kind"), text("timestamp"), number("priceUsd"), number("volumeUsd"))
         },
         optJSONArray("topPools")?.optJSONObject(0)?.let { parsePool(it, mint) }, number("decimals")?.toInt(),
+        text("source") ?: "CoinGecko", text("checksSource") ?: "Solana RPC",
     )
 }
 

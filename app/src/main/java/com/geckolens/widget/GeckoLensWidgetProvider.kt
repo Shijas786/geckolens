@@ -25,7 +25,7 @@ class GeckoLensWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val audit = runCatching { GeckoLensApi(connectTimeoutMs = 2_000, readTimeoutMs = 5_000).audit(mint) }.getOrNull()
-                if (audit != null && preferences(context).getString("mint", null) == mint) {
+                if (audit != null && !audit.stale && preferences(context).getString("mint", null) == mint) {
                     save(context, audit)
                     render(context, manager, ids)
                 } else if (preferences(context).getString("mint", null) == mint) {
@@ -62,21 +62,21 @@ class GeckoLensWidgetProvider : AppWidgetProvider() {
             val prefs = preferences(context)
             val mint = prefs.getString("mint", null)
             val views = RemoteViews(context.packageName, R.layout.widget_geckolens)
-            views.setTextViewText(R.id.widget_symbol, prefs.getString("symbol", "Pin a token in GeckoLens"))
+            views.setTextViewText(R.id.widget_symbol, prefs.getString("symbol", "Pin a token"))
             views.setTextViewText(R.id.widget_price, prefs.getString("price", "—"))
             val change = prefs.getString("change", "—").orEmpty()
             views.setTextViewText(R.id.widget_change, "24h $change")
             views.setTextColor(R.id.widget_change, Color.parseColor(when {
-                change.startsWith("+") -> "#14F195"
-                change.startsWith("-") -> "#FF3B5C"
-                else -> "#A1AFC2"
+                change.startsWith("+") -> "#61EDB0"
+                change.startsWith("-") -> "#FF8393"
+                else -> "#ABAAC3"
             }))
             views.setTextViewText(R.id.widget_score, "Safety ${prefs.getString("score", "—")}")
             views.setTextColor(R.id.widget_score, Color.parseColor(when (prefs.getString("risk", null)) {
-                RiskLevel.SAFE.name -> "#14F195"
-                RiskLevel.CAUTION.name -> "#FFB800"
-                RiskLevel.HIGH_RISK.name -> "#FF3B5C"
-                else -> "#A1AFC2"
+                RiskLevel.SAFE.name -> "#61EDB0"
+                RiskLevel.CAUTION.name -> "#FFCF68"
+                RiskLevel.HIGH_RISK.name -> "#FF8393"
+                else -> "#ABAAC3"
             }))
             views.setTextViewText(R.id.widget_attribution, "Powered by CoinGecko" + if (stale) " · Last known" else "")
             val intent = Intent(context, MainActivity::class.java).putExtra("audit_mint", mint)

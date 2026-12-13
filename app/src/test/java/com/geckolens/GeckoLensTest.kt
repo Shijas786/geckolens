@@ -3,12 +3,20 @@ package com.geckolens
 import com.geckolens.data.*
 import com.geckolens.util.parseMint
 import com.geckolens.util.solanaPayUri
+import com.geckolens.util.sharedMint
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class GeckoLensTest {
+    @Test
+    fun shareSheetRequiresOneUnambiguousMint() {
+        assertEquals(SOL_MINT, sharedMint("Check this: $SOL_MINT."))
+        assertEquals(SOL_MINT, sharedMint("https://solscan.io/token/$SOL_MINT?ref=chat"))
+        assertNull(sharedMint("Compare $SOL_MINT and 11111111111111111111111111111111"))
+        assertNull(sharedMint("solana:$SOL_MINT?amount=2"))
+    }
     @Test
     fun walletProofExtractsTheSignatureAndRejectsUnexpectedMessageBytes() {
         val message = "GeckoLens".encodeToByteArray()
@@ -59,6 +67,7 @@ class GeckoLensTest {
         }"""))
         val alert = PriceAlert(SOL_MINT, "SOL", 100.0, AlertMetric.PRICE_ABOVE)
         assertEquals(RiskLevel.CAUTION, audit.risk)
+        assertFalse(matchesAlert(alert, audit.copy(stale = true)))
         assertNull(audit.topHolders)
         assertTrue(matchesAlert(alert, audit))
         assertFalse(matchesAlert(alert, audit.copy(price = null)))

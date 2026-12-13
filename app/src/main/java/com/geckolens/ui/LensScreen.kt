@@ -13,8 +13,10 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -33,13 +35,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.geckolens.R
 import com.geckolens.data.SOL_MINT
 import com.geckolens.ui.theme.*
 import com.geckolens.util.parseMint
+import com.geckolens.util.QrGenerator
+import kotlinx.coroutines.launch
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import java.util.concurrent.Executors
 
 private val quickAudits = listOf(
@@ -57,11 +62,18 @@ internal fun LensScreen(modifier: Modifier, open: (String) -> Unit) {
     var allowed by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var mint by rememberSaveable { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val parsed = QrGenerator.readMint(context.contentResolver, uri)
+            if (parsed != null) open(parsed) else problem = "No Solana mint QR found in that image."
+        }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
-    LazyColumn(modifier, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { PageHeading("02 / QR SCANNER", "Put it under the Lens.", "Scan a token mint QR, paste a mint address, or start with a quick audit.") }
+    LazyColumn(modifier.imePadding(), contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { RouteHeader("Lens", "Scan a Solana token QR or paste a mint address.", R.drawable.scope) }
         item {
-            Box(Modifier.fillMaxWidth().height(235.dp).clip(RoundedCornerShape(19.dp)).background(Elevated), contentAlignment = Alignment.Center) {
+            Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(261.dp).clip(RoundedCornerShape(26.dp)).background(Elevated), contentAlignment = Alignment.Center) {
                 if (allowed) {
                     CameraPreview({ scanned ->
                         val parsed = parseMint(scanned)
@@ -69,30 +81,47 @@ internal fun LensScreen(modifier: Modifier, open: (String) -> Unit) {
                         else open(parsed)
                     }, { problem = "Camera unavailable. Paste a mint or use Quick Audit." })
                     Reticle()
+                    Pip(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(52.dp), searching = true)
                 } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Outlined.QrCodeScanner, null, Modifier.size(42.dp), tint = SolanaMint)
-                    Text("Camera access is optional", color = Muted)
-                    OutlinedButton(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Enable camera") }
+                    Box(Modifier.size(155.dp), contentAlignment = Alignment.Center) {
+                        Reticle()
+                        Pip(Modifier.size(119.dp), searching = true)
+                    }
+                    SpringButton(onClick = { permission.launch(Manifest.permission.CAMERA) }) {
+                        Icon(Icons.Outlined.QrCodeScanner, null, Modifier.size(18.dp))
+                        Text("  Enable camera")
+                    }
+                    Text("Camera access is optional", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 problem?.let { Text(it, color = CautionAmber) }
                 OutlinedTextField(mint, { mint = it; problem = null }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Paste mint address") })
-                SpringButton(onClick = {
-                    val parsed = parseMint(mint)
-                    if (parsed == null) problem = "Enter a valid Solana mint address." else open(parsed)
-                }, enabled = mint.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Audit token") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                        Text("QR from photo")
+                    }
+                    SpringButton(onClick = {
+                        val parsed = parseMint(mint)
+                        if (parsed == null) problem = "Enter a valid Solana mint address." else open(parsed)
+                    }, enabled = mint.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Audit token") }
+                }
             }
         }
         item {
-            Panel {
-                Eyebrow("QUICK AUDIT")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text("Quick audit", style = MaterialTheme.typography.titleLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     quickAudits.forEach { (symbol, address) ->
-                        AssistChip(onClick = { open(address) }, label = { Text(symbol) })
+                        Row(Modifier.clip(CircleShape).background(Elevated).clickable { open(address) }
+                            .padding(start = 7.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            TokenMark(address, symbol, Modifier.size(30.dp))
+                            Text("  $symbol", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }

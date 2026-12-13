@@ -10,6 +10,8 @@ import androidx.activity.viewModels
 import com.geckolens.ui.GeckoLensScreen
 import com.geckolens.ui.theme.GeckolensTheme
 import com.geckolens.util.AlertNotifier
+import com.geckolens.util.sharedMint
+import android.widget.Toast
 
 class MainActivity : ComponentActivity() {
     private val model: MainViewModel by viewModels()
@@ -39,6 +41,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openWidget(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val mint = sharedMint(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+            intent.action = Intent.ACTION_MAIN
+            if (mint != null) model.openAudit(mint)
+            else Toast.makeText(this, "Share a single Solana token mint to audit it.", Toast.LENGTH_LONG).show()
+            return
+        }
         intent.getStringExtra("audit_mint")?.let {
             model.openAudit(it)
             intent.removeExtra("audit_mint")

@@ -23,7 +23,7 @@ object AlertNotifier {
     }
 
     @SuppressLint("MissingPermission")
-    fun post(context: Context, id: Int, title: String, text: String): Boolean {
+    fun post(context: Context, id: Int, title: String, text: String, mint: String? = null): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
@@ -31,7 +31,9 @@ object AlertNotifier {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (!manager.areNotificationsEnabled() ||
             manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val intent = Intent(context, MainActivity::class.java).putExtra("audit_mint", mint)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val open = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(id, NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_geckolens_notification).setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build())

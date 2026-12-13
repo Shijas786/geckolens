@@ -7,7 +7,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.funkatronics.encoders.Base58
 import com.geckolens.data.*
-import com.geckolens.util.AlertNotifier
 import com.geckolens.util.FeedbackEngine
 import com.geckolens.util.parseMint
 import com.geckolens.widget.GeckoLensWidgetProvider
@@ -28,8 +27,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
 
 data class WalletUiState(
     val address: String? = null,
@@ -62,14 +59,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _quote = MutableStateFlow<Load<Quote>>(Load.Idle)
     private val _fiat = MutableStateFlow<Load<FiatRates>>(Load.Idle)
     private val _seeker = MutableStateFlow<Load<SeekerStatus>>(Load.Idle)
-    private val prefs = application.getSharedPreferences("geckolens_alerts", Application.MODE_PRIVATE)
+    private val watch = AlertStore(application)
     private val hunterPrefs = application.getSharedPreferences("geckolens_hunter", Application.MODE_PRIVATE)
     private val _hunter = MutableStateFlow(HunterProgress(
         xp = hunterPrefs.getInt("hunterXp", 0),
         scannedCount = hunterPrefs.getInt("scannedCount", 0),
     ))
     internal val hunter = _hunter.asStateFlow()
-    private val _alerts = MutableStateFlow(readAlerts())
+    private val _alerts = MutableStateFlow(watch.read())
     private val _pinned = MutableStateFlow(GeckoLensWidgetProvider.pinnedMint(application))
     val trending = _trending.asStateFlow()
     val newPools = _newPools.asStateFlow()
@@ -187,23 +184,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun monitorAlerts(active: Boolean) {
         alertJob?.cancel()
         if (!active) return
+        _alerts.value = watch.read()
+        watch.schedule()
         alertJob = viewModelScope.launch {
             while (true) {
-                _alerts.value.filterNot { it.triggered }.groupBy { it.mint }.forEach { (mint, alerts) ->
-                    val audit = try {
-                        api.audit(mint)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        return@forEach
-                    }
-                    alerts.filter { it in _alerts.value && matchesAlert(it, audit) }.forEach { alert ->
-                        if (AlertNotifier.post(getApplication(), alert.hashCode(), "${alert.symbol} alert",
-                                "${alert.metric.label} ${alert.target} USD")) {
-                            updateAlerts(_alerts.value.map { if (it == alert) it.copy(triggered = true) else it })
-                        }
-                    }
-                }
+                watch.check(api)
+                _alerts.value = watch.read()
                 delay(60_000)
             }
         }
@@ -215,19 +201,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return pinned
     }
 
-    private fun readAlerts(): List<PriceAlert> = runCatching {
-        JSONArray(prefs.getString("items", "[]")).objects {
-            PriceAlert(getString("mint"), getString("symbol"), getDouble("target"),
-                AlertMetric.valueOf(getString("metric")), getBoolean("triggered"))
-        }
-    }.getOrDefault(emptyList())
-
     private fun updateAlerts(alerts: List<PriceAlert>) {
         _alerts.value = alerts
-        prefs.edit().putString("items", JSONArray(alerts.map {
-            JSONObject().put("mint", it.mint).put("symbol", it.symbol).put("target", it.target)
-                .put("metric", it.metric.name).put("triggered", it.triggered)
-        }).toString()).apply()
+        watch.save(alerts)
+        watch.schedule()
     }
 
     private fun <T> load(target: MutableStateFlow<Load<T>>, action: suspend () -> T): Job {
@@ -268,7 +245,7 @@ internal fun extractWalletSignature(message: ByteArray, signed: ByteArray): Byte
     return signed.copyOfRange(message.size, signed.size)
 }
 
-internal fun matchesAlert(alert: PriceAlert, audit: Audit): Boolean = when (alert.metric) {
+internal fun matchesAlert(alert: PriceAlert, audit: Audit): Boolean = !audit.stale && when (alert.metric) {
     AlertMetric.PRICE_ABOVE -> audit.price?.let { it >= alert.target } == true
     AlertMetric.LIQUIDITY_BELOW -> audit.liquidity?.let { it <= alert.target } == true
 }

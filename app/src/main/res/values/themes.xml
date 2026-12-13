@@ -2,6 +2,6 @@
 <resources>
 
     <style name="Theme.Geckolens" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#070A0F</item>
+        <item name="android:windowBackground">#10101D</item>
     </style>
 </resources>

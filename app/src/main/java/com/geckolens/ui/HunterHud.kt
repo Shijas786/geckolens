@@ -1,120 +1,199 @@
 package com.geckolens.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.geckolens.HunterProgress
+import com.geckolens.HunterRank
+import com.geckolens.HunterReward
+import com.geckolens.R
 import com.geckolens.ui.theme.*
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RadarBanner(live: Boolean) {
-    val pulse = rememberInfiniteTransition(label = "Radar beacon").animateFloat(
-        .25f, .85f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "Beacon halo",
-    )
-    val shape = RoundedCornerShape(22.dp)
-    Column(
-        Modifier.fillMaxWidth()
-            .background(Brush.linearGradient(listOf(Color(0xFF102C26), Elevated, Color(0xFF241833))), shape)
-            .border(1.dp, Brush.horizontalGradient(listOf(SolanaMint.copy(alpha = .42f), SolanaViolet.copy(alpha = .55f))), shape)
-            .padding(17.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Canvas(Modifier.size(13.dp)) {
-                drawCircle(if (live) SolanaMint.copy(alpha = pulse.value * .45f) else Muted.copy(alpha = .28f))
-                drawCircle(if (live) SolanaMint else Muted, radius = 3.dp.toPx())
+internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Valley {
+        Pip(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 20.dp)
+            .widthIn(max = 470.dp).fillMaxWidth(.435f))
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 15.dp, top = 5.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.scope), null, Modifier.size(30.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("GeckoLens", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onWallet, colors = ButtonDefaults.textButtonColors(
+                    containerColor = Ink.copy(alpha = .115f), contentColor = Ink)) {
+                    Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(wallet?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "Wallet")
+                }
             }
-            Eyebrow(if (live) "01 / SOLANA RADAR · FEED READY" else "01 / SOLANA RADAR")
+            Box(Modifier.fillMaxWidth().clickable(onClickLabel = "View hunter ranks") { expanded = true }
+                .padding(start = 21.dp, top = 22.dp, bottom = 34.dp)) {
+                Column(Modifier.fillMaxWidth(.52f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Stars, null, Modifier.size(17.dp), tint = CautionAmber)
+                        Text("  HUNTER  LV. 0${progress.rank.ordinal + 1}", color = CautionAmber, fontSize = 11.sp,
+                            fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(17.dp), tint = CautionAmber)
+                    }
+                    val size = when (progress.rank) {
+                        HunterRank.SCOUT -> 41
+                        HunterRank.TRACKER -> 31
+                        else -> 23
+                    }
+                    Display(progress.rank.label, size)
+                    Column(Modifier.fillMaxWidth(.92f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${progress.xp} XP", style = MaterialTheme.typography.labelLarge, color = GeckoLime)
+                            Spacer(Modifier.weight(1f))
+                            Text("${progress.scannedCount} audits", color = Ink, style = MaterialTheme.typography.labelMedium)
+                        }
+                        ExperienceBar(progress)
+                    }
+                    Text(progress.nextRank?.let { "${it.threshold - progress.xp} XP to ${it.label}" } ?: "Top rank",
+                        color = Ink, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
-        Text("Find the signal.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-        Text("Discover Solana pools. Check risk before you act.", color = Muted, style = MaterialTheme.typography.bodySmall)
-        Attribution()
+    }
+    if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Elevated) {
+        var preview by remember(progress.rank) { mutableStateOf(progress.rank) }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Display("Hunter ranks", 23)
+                    Text("${progress.xp} XP  ·  ${progress.scannedCount} audits", color = Muted)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Pip changes color as you rank up. Tap a rank to preview.",
+                        color = Ink, style = MaterialTheme.typography.bodySmall)
+                }
+                Crossfade(preview, animationSpec = tween(225), label = "Rank preview") { rank ->
+                    Pip(Modifier.size(110.dp), rank = rank)
+                }
+            }
+            HunterRank.entries.forEach { rank ->
+                val current = rank == progress.rank
+                val unlocked = progress.xp >= rank.threshold
+                val color = if (current) GeckoLime else if (unlocked) Ink else Muted
+                Row(Modifier.clip(RoundedCornerShape(16.dp))
+                    .background(if (preview == rank) Raised else Color.Transparent)
+                    .clickable { preview = rank }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(when {
+                        current -> Icons.Outlined.Stars
+                        unlocked -> Icons.Outlined.CheckCircle
+                        else -> Icons.Outlined.Lock
+                    }, if (current) "Current rank" else if (unlocked) "Unlocked" else "Locked", tint = color)
+                    Text(rank.label, Modifier.weight(1f), color, style = MaterialTheme.typography.titleMedium)
+                    Text("${rank.threshold} XP", color = color)
+                }
+                if (current) ExperienceBar(progress)
+            }
+            HorizontalDivider()
+            Text("Earn XP", style = MaterialTheme.typography.titleLarge)
+            HunterReward.entries.forEach {
+                Row {
+                    Text(it.action(), Modifier.weight(1f), color = Muted)
+                    Text("+${it.xp} XP", color = CautionAmber, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 
+private fun HunterReward.action() = when (this) {
+    HunterReward.AUDIT -> "Audit a token"
+    HunterReward.PRICE_ALERT -> "Set an alert"
+    HunterReward.WALLET_SIGN -> "Sign a message"
+}
+
 @Composable
-internal fun HunterHud(progress: HunterProgress) {
-    val shape = RoundedCornerShape(18.dp)
-    val fill = animateFloatAsState(progress.fraction, spring(stiffness = Spring.StiffnessLow), label = "Rank progress")
-    val shine = rememberInfiniteTransition(label = "XP shimmer").animateFloat(
-        -.3f, 1.25f, infiniteRepeatable(tween(2100, easing = LinearEasing)), label = "XP highlight",
-    )
-    Column(
-        Modifier.fillMaxWidth().background(Elevated, shape).border(1.dp, Border, shape).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Eyebrow("HUNTER RANK", GeckoLime)
-                Text(progress.rank.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            Badge("${progress.xp} XP", SolanaMint)
-        }
-        Canvas(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(6.dp)).semantics {
-            progressBarRangeInfo = ProgressBarRangeInfo(progress.fraction, 0f..1f)
-        }) {
-            drawRoundRect(Border, cornerRadius = CornerRadius(size.height / 2))
-            val width = size.width * fill.value.coerceIn(0f, 1f)
-            if (width > 0f) {
-                val rounding = CornerRadius(size.height / 2)
-                val bar = Size(width, size.height)
-                drawRoundRect(Brush.horizontalGradient(listOf(SolanaViolet, SolanaMint), endX = width), size = bar, cornerRadius = rounding)
-                val center = shine.value * width
-                drawRoundRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .68f), Color.Transparent),
-                    startX = center - size.width * .13f, endX = center + size.width * .13f), size = bar, cornerRadius = rounding)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${progress.scannedCount} audits", color = Muted, style = MaterialTheme.typography.labelSmall)
-            Text(progress.nextRank?.let { "${it.threshold - progress.xp} XP to ${it.label}" } ?: "Top rank",
-                color = Muted, style = MaterialTheme.typography.labelSmall)
+private fun ExperienceBar(progress: HunterProgress) {
+    val fill = remember { Animatable(0f) }
+    LaunchedEffect(progress.fraction) { fill.animateTo(progress.fraction, tween(720)) }
+    Canvas(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color(0xB3120E28)).semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo(progress.fraction, 0f..1f)
+    }) {
+        val gap = 1.5.dp.toPx()
+        val step = (size.width + gap) / 10
+        repeat(10) { i ->
+            val origin = Offset(i * step, 0f)
+            val span = (step - gap).coerceAtLeast(0f)
+            drawRect(Ink.copy(alpha = .24f), origin, Size(span, size.height))
+            drawRect(GeckoLime, origin, Size(span * (fill.value * 10 - i).coerceIn(0f, 1f), size.height))
         }
     }
 }
 
 @Composable
 internal fun RewardPill(progress: HunterProgress, modifier: Modifier = Modifier) {
-    var amount by remember { mutableIntStateOf(0) }
+    var previous by remember { mutableStateOf(progress.rank) }
     var visible by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
     LaunchedEffect(progress.xp) {
         val reward = progress.reward ?: return@LaunchedEffect
-        amount = reward.xp
+        message = if (progress.rank != previous) "${progress.rank.label} unlocked!  +${reward.xp} XP" else "+${reward.xp} XP"
+        previous = progress.rank
         visible = true
-        delay(2100)
+        delay(1900)
         visible = false
     }
-    AnimatedVisibility(visible, modifier, enter = slideInVertically { it } + fadeIn(),
+    AnimatedVisibility(visible, modifier, enter = slideInVertically { it } + scaleIn(initialScale = .65f) + fadeIn(),
         exit = slideOutVertically { it / 2 } + fadeOut()) {
-        Badge("+$amount XP", SolanaMint)
+        Box(contentAlignment = Alignment.Center) {
+            val burst = remember { Animatable(0f) }
+            LaunchedEffect(progress.xp) { burst.snapTo(0f); burst.animateTo(1f, tween(1050)) }
+            Canvas(Modifier.matchParentSize()) {
+                repeat(18) { i ->
+                    val angle = i * 2.4f
+                    val t = burst.value
+                    val radius = t * (60 + i % 4 * 10).dp.toPx()
+                    drawCircle(listOf(GeckoLime, CautionAmber, SolanaViolet)[i % 3].copy(alpha = 1f - t),
+                        (2 + i % 3).dp.toPx(), center + Offset(cos(angle), sin(angle)) * radius)
+                }
+            }
+            Row(Modifier.background(CautionAmber, CircleShape).padding(horizontal = 15.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Stars, null, Modifier.size(20.dp), tint = Obsidian)
+                Text("  $message", color = Obsidian, fontWeight = FontWeight.Black)
+            }
+        }
     }
 }
 
@@ -128,6 +207,6 @@ internal fun SpringButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale = animateFloatAsState(if (pressed) .94f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "Press scale")
-    Button(onClick, modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }, enabled,
+    Button(onClick, modifier.heightIn(min = 48.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }, enabled,
         interactionSource = interaction, content = content)
 }

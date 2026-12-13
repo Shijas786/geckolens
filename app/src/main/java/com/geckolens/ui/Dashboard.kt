@@ -4,35 +4,50 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Radar
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.geckolens.MainViewModel
 import com.geckolens.HunterProgress
+import com.geckolens.MainViewModel
+import com.geckolens.R
 import com.geckolens.WalletUiState
 import com.geckolens.data.*
 import com.geckolens.ui.theme.*
@@ -40,8 +55,9 @@ import com.geckolens.util.AlertNotifier
 import com.geckolens.util.FeedbackEngine
 import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
-import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     RADAR("Radar", Icons.Outlined.Radar),
@@ -58,6 +74,11 @@ fun GeckoLensScreen(host: ComponentActivity, model: MainViewModel) {
     val wallet by model.uiState.collectAsStateWithLifecycle()
     val audit by model.audit.collectAsStateWithLifecycle()
     val hunter by model.hunter.collectAsStateWithLifecycle()
+    val initialFeed by model.trending.collectAsStateWithLifecycle()
+    var firstLaunch by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(initialFeed, tab, audit) {
+        if (initialFeed !is Load.Loading || tab != Tab.RADAR || audit !is Load.Idle) firstLaunch = false
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun show(message: String) { scope.launch { snackbar.showSnackbar(message) } }
@@ -65,113 +86,216 @@ fun GeckoLensScreen(host: ComponentActivity, model: MainViewModel) {
         if (!model.openAudit(mint)) show("Enter a valid Solana mint address.")
     }
     BackHandler(audit !is Load.Idle) { model.closeAudit() }
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            if (audit is Load.Idle) NavigationBar(containerColor = Elevated) {
-                Tab.entries.forEach { item ->
-                    NavigationBarItem(selected = tab == item, onClick = { tab = item },
-                        icon = { Icon(item.icon, contentDescription = null) }, label = { Text(item.label) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = SolanaMint,
-                            selectedTextColor = SolanaMint, indicatorColor = SolanaMint.copy(alpha = .13f),
-                            unselectedIconColor = Muted, unselectedTextColor = Muted))
-                }
-            }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            val page = Modifier.fillMaxSize()
-            if (audit !is Load.Idle) {
-                AuditScreen(page, host, model, wallet, audit, model::retryAudit, ::show)
-            } else Crossfade(tab, animationSpec = tween(220), label = "Main tab") { current ->
-                when (current) {
-                    Tab.RADAR -> {
-                        val trending by model.trending.collectAsStateWithLifecycle()
-                        val fresh by model.newPools.collectAsStateWithLifecycle()
-                        val search by model.search.collectAsStateWithLifecycle()
-                        RadarScreen(page, wallet.address, query, new, hunter,
-                            if (query.isNotBlank()) search else if (new) fresh else trending,
-                            onQuery = { query = it; model.search(it) },
-                            onToggle = { new = it; if (it && fresh is Load.Idle) model.loadPools(true) },
-                            onWallet = { tab = Tab.WALLET },
-                            retry = { if (query.isNotBlank()) model.search(query) else model.loadPools(new) }, open = ::open)
+    val pages = rememberSaveableStateHolder()
+    CompositionLocalProvider(LocalHunterRank provides hunter.rank) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                if (audit is Load.Idle) Dock(tab) { tab = it }
+            },
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                val page = Modifier.widthIn(max = 600.dp).fillMaxSize()
+                if (firstLaunch && initialFeed is Load.Loading && audit is Load.Idle && tab == Tab.RADAR) {
+                    Column(page, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Valley { Pip(Modifier.align(Alignment.Center).size(236.dp), searching = true) }
+                        Display("GeckoLens", 36)
+                        Text("Finding Solana pools", Modifier.padding(vertical = 14.dp), color = Muted)
+                        LinearProgressIndicator(Modifier.width(158.dp), trackColor = Raised)
                     }
-                    Tab.LENS -> LensScreen(page, ::open)
-                    Tab.RWA -> {
-                        val rwa by model.rwa.collectAsStateWithLifecycle()
-                        LaunchedEffect(Unit) { if (rwa is Load.Idle) model.loadRwa() }
-                        RwaScreen(page, rwa, model::loadRwa, ::open)
+                } else if (audit !is Load.Idle) {
+                    AuditScreen(page, host, model, wallet, audit, model::retryAudit, ::show)
+                } else Crossfade(tab, animationSpec = tween(220), label = "Main tab") { current ->
+                    pages.SaveableStateProvider(current.name) {
+                        when (current) {
+                            Tab.RADAR -> {
+                                val fresh by model.newPools.collectAsStateWithLifecycle()
+                                val search by model.search.collectAsStateWithLifecycle()
+                                RadarScreen(page, wallet.address, query, new, hunter,
+                                    if (query.isNotBlank()) search else if (new) fresh else initialFeed,
+                                    onQuery = { query = it; model.search(it) },
+                                    onToggle = { new = it; if (it && fresh is Load.Idle) model.loadPools(true) },
+                                    onWallet = { tab = Tab.WALLET }, onScan = { tab = Tab.LENS },
+                                    retry = { if (query.isNotBlank()) model.search(query) else model.loadPools(new) }, open = ::open)
+                            }
+                            Tab.LENS -> LensScreen(page, ::open)
+                            Tab.RWA -> {
+                                val rwa by model.rwa.collectAsStateWithLifecycle()
+                                LaunchedEffect(Unit) { if (rwa is Load.Idle) model.loadRwa() }
+                                RwaScreen(page, rwa, model::loadRwa, ::open)
+                            }
+                            Tab.WALLET -> WalletScreen(page, host, model, wallet, ::show)
+                        }
                     }
-                    Tab.WALLET -> WalletScreen(page, host, model, wallet, ::show)
                 }
+                RewardPill(hunter, Modifier.align(Alignment.BottomCenter).padding(20.dp))
             }
-            RewardPill(hunter, Modifier.align(Alignment.BottomEnd).padding(20.dp))
         }
     }
     SeekerConnectDialogs(model.dialogs)
 }
 
 @Composable
-private fun RadarScreen(
-    modifier: Modifier, wallet: String?, query: String, new: Boolean, hunter: HunterProgress, state: Load<List<Pool>>,
-    onQuery: (String) -> Unit, onToggle: (Boolean) -> Unit, onWallet: () -> Unit, retry: () -> Unit, open: (String) -> Unit,
-) {
-    LazyColumn(modifier, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Box(Modifier.size(38.dp).background(SolanaMint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Radar, contentDescription = null, tint = SolanaMint)
-                    }
-                    Text("GeckoLens", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(onClick = onWallet, contentPadding = PaddingValues(horizontal = 11.dp)) {
-                    Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(15.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(wallet?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "Wallet")
+private fun Dock(selected: Tab, choose: (Tab) -> Unit) {
+    Column(Modifier.background(Color(0xFF191929)).navigationBarsPadding()) {
+        HorizontalDivider(color = Border)
+        Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tab.entries.forEach { tab ->
+                val active = tab == selected
+                val pop = animateFloatAsState(if (active) 1f else 0f,
+                    spring(dampingRatio = .53f, stiffness = 350f), label = "Dock bounce")
+                val color = if (active) GeckoLime else Muted
+                Column(Modifier.weight(1f).fillMaxHeight()
+                    .selectable(selected = active, role = Role.Tab, onClick = { choose(tab) }),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.width(28.dp).height(3.dp).background(if (active) GeckoLime else Color.Transparent, CircleShape))
+                    Spacer(Modifier.height(10.dp))
+                    Icon(tab.icon, null, Modifier.size(23.dp).graphicsLayer {
+                        scaleX = 1f + pop.value * .1f
+                        scaleY = scaleX
+                        translationY = -2.dp.toPx() * pop.value
+                    }, tint = color)
+                    Spacer(Modifier.height(3.dp))
+                    Text(tab.label, color = color, style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }
-        item { RadarBanner(state is Load.Ready && state.data.isNotEmpty()) }
-        item { HunterHud(hunter) }
+    }
+}
+
+private val gutter = Modifier.padding(horizontal = 19.dp)
+
+@Composable
+private fun RadarScreen(
+    modifier: Modifier, wallet: String?, query: String, new: Boolean, hunter: HunterProgress, state: Load<List<Pool>>,
+    onQuery: (String) -> Unit, onToggle: (Boolean) -> Unit, onWallet: () -> Unit, onScan: () -> Unit,
+    retry: () -> Unit, open: (String) -> Unit,
+) {
+    var details by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    BackHandler(query.isNotEmpty()) {
+        focus.clearFocus()
+        onQuery("")
+    }
+    val showFlow = LocalDensity.current.fontScale <= 1.1f
+    LazyColumn(modifier.imePadding(), contentPadding = PaddingValues(bottom = 20.dp)) {
+        item { if (query.isBlank()) HunterHud(hunter, wallet, onWallet) }
         item {
-            OutlinedTextField(query, onQuery, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search token or mint") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, "Clear search") } })
+            Row(gutter.fillMaxWidth().padding(top = if (query.isBlank()) 0.dp else 12.dp)
+                .background(Elevated, CircleShape).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Search, null, Modifier.size(22.dp), tint = Muted)
+                Spacer(Modifier.width(10.dp))
+                BasicTextField(query, onQuery, Modifier.weight(1f), singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), cursorBrush = SolidColor(GeckoLime),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                    decorationBox = { inner ->
+                        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) Text("Search token or mint", color = Muted, maxLines = 1,
+                                style = MaterialTheme.typography.bodyMedium)
+                            inner()
+                        }
+                    })
+                if (query.isNotEmpty()) IconButton(onClick = { onQuery(""); focus.clearFocus() }) {
+                    Icon(Icons.Outlined.Close, "Clear search")
+                } else IconButton(onClick = onScan) {
+                    Icon(Icons.Outlined.QrCodeScanner, "Scan token QR", tint = GeckoLime)
+                }
+            }
         }
-        if (query.isBlank()) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!new, { onToggle(false) }, { Text("Trending") })
-                FilterChip(new, { onToggle(true) }, { Text("New Pools") })
+        item {
+            Row(Modifier.padding(start = 19.dp, end = 7.dp, top = 11.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (query.isBlank()) {
+                    listOf("Trending", "New pools").forEachIndexed { index, label ->
+                        val selected = new == (index == 1)
+                        Column(Modifier.selectable(selected, role = Role.Tab, onClick = { onToggle(index == 1) })
+                            .heightIn(min = 48.dp).padding(end = 18.dp), verticalArrangement = Arrangement.Center) {
+                            Text(label, color = if (selected) Ink else Muted, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(5.dp))
+                            Box(Modifier.width(23.dp).height(3.dp).background(if (selected) GeckoLime else Color.Transparent, CircleShape))
+                        }
+                    }
+                } else Text("Results", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.weight(1f))
+                IconToggleButton(checked = details, onCheckedChange = { details = it }) {
+                    Icon(if (details) Icons.Outlined.ViewHeadline else Icons.Outlined.Tune,
+                        if (details) "Compact rows" else "Show pool metrics", tint = if (details) GeckoLime else Muted)
+                }
+                IconButton(onClick = retry, enabled = state !is Load.Loading) {
+                    Icon(Icons.Outlined.Refresh, "Refresh pools", tint = Muted)
+                }
+            }
+            Row(gutter.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Attribution()
+                Text(if ((state as? Load.Ready)?.data?.firstOrNull()?.source == "DEX Screener") "DEX Screener" else "Price  /  24h",
+                    style = MaterialTheme.typography.labelSmall, color = Muted)
             }
         }
         when (state) {
-            is Load.Ready -> if (state.data.isEmpty()) item { StatusPanel(state, "No pools found.") }
-            else items(state.data.distinctBy { it.address }, key = { it.address }) { pool -> PoolCard(pool, open) }
-            else -> item { StatusPanel(state, "No pools loaded.", retry) }
+            is Load.Ready -> if (state.data.isEmpty()) item { Box(gutter) { StatusPanel(state, "No pools found.") } }
+            else items(state.data.distinctBy { it.address }, key = { it.address }) { pool ->
+                PoolRow(pool, details, showFlow, open, Modifier.animateItem())
+            }
+            Load.Loading -> item {
+                LinearProgressIndicator(gutter.fillMaxWidth().padding(top = 14.dp), trackColor = Raised)
+            }
+            else -> item { Box(gutter) { StatusPanel(state, "No pools loaded.", retry) } }
         }
     }
 }
 
 @Composable
-private fun PoolCard(pool: Pool, open: (String) -> Unit) {
-    Panel(onClick = { open(pool.mint) }.takeIf { pool.mint.isNotBlank() }) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                Text(pool.symbol, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                Text(pool.name, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun PoolRow(pool: Pool, details: Boolean, showFlow: Boolean, open: (String) -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().clickable(enabled = pool.mint.isNotBlank(), onClickLabel = "Audit ${pool.symbol}") {
+        open(pool.mint)
+    }.then(gutter)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            TokenMark(pool.mint, pool.symbol)
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(pool.symbol, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(pool.name, color = Muted, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(price(pool.price), fontWeight = FontWeight.Bold)
-                Text(percent(pool.change), color = changeColor(pool.change))
+            if (!details && showFlow && pool.buys != null && pool.sells != null) {
+                val total = pool.buys.toDouble() + pool.sells
+                if (total > 0) BuyShare((pool.buys / total).toFloat().coerceIn(0f, 1f))
+            }
+            Column(Modifier.widthIn(min = 97.dp), horizontalAlignment = Alignment.End) {
+                Text(price(pool.price), style = MaterialTheme.typography.labelLarge)
+                Text(percent(pool.change), style = MaterialTheme.typography.labelLarge, color = changeColor(pool.change))
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Metric("Liquidity", compact(pool.liquidity), Modifier.weight(1f))
-            Metric("24h volume", compact(pool.volume), Modifier.weight(1f))
-            Metric("DEX", pool.dex ?: "—", Modifier.weight(1f))
+        AnimatedVisibility(details) {
+            Column(Modifier.padding(bottom = 15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Metric("Liquidity", compact(pool.liquidity), Modifier.weight(1f))
+                    Metric("24h volume", compact(pool.volume), Modifier.weight(1f))
+                    Metric("DEX", pool.dex ?: "—", Modifier.weight(1f))
+                }
+                PressureBar(pool.buys, pool.sells)
+            }
         }
-        PressureBar(pool.buys, pool.sells)
+        HorizontalDivider(color = Border.copy(alpha = .65f))
+    }
+}
+
+@Composable
+private fun BuyShare(ratio: Float) {
+    val progress = animateFloatAsState(ratio, tween(500), label = "Share of buys")
+    Column(Modifier.padding(end = 10.dp).width(57.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("${(ratio * 100).roundToInt()}% buys", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Canvas(Modifier.fillMaxWidth().height(7.dp)) {
+            val step = size.width / 12
+            val width = step * .73f
+            repeat(12) { i ->
+                val start = Offset(i * step, 0f)
+                drawRect(RiskCoral, start, Size(width, size.height))
+                drawRect(SolanaMint, start, Size(width * (progress.value * 12 - i).coerceIn(0f, 1f), size.height))
+            }
+        }
     }
 }
 
@@ -179,7 +303,8 @@ private fun PoolCard(pool: Pool, open: (String) -> Unit) {
 internal fun PressureBar(buys: Int?, sells: Int?) {
     if (buys == null || sells == null) return
     val count = buys.toDouble() + sells
-    val ratio = if (count > 0) (buys / count).toFloat().coerceIn(0f, 1f) else .5f
+    if (count <= 0) return
+    val ratio = (buys / count).toFloat().coerceIn(0f, 1f)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.fillMaxWidth().height(5.dp).background(RiskCoral.copy(alpha = .58f), CircleShape)) {
             Box(Modifier.fillMaxWidth(ratio).fillMaxHeight().background(SolanaMint, CircleShape))
@@ -193,32 +318,55 @@ internal fun PressureBar(buys: Int?, sells: Int?) {
 
 @Composable
 private fun RwaScreen(modifier: Modifier, state: Load<List<Rwa>>, retry: () -> Unit, open: (String) -> Unit) {
-    LazyColumn(modifier, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageHeading("03 / REAL-WORLD ASSETS", "Off-chain value, on-chain.", "Compare Solana prices with market references for tokenized treasuries, commodities and equities.") }
-        item { Attribution() }
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 20.dp)) {
+        item { RouteHeader("Real assets", "Compare Solana prices with market references.", R.drawable.treasure) }
+        item {
+            Row(gutter.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Attribution()
+                if ((state as? Load.Ready)?.data?.firstOrNull()?.source == "Jupiter")
+                    Text("Markets: Jupiter", color = Muted, style = MaterialTheme.typography.labelSmall)
+                IconButton(onClick = retry, enabled = state !is Load.Loading) { Icon(Icons.Outlined.Refresh, "Refresh assets") }
+            }
+        }
         when (state) {
-            is Load.Ready -> if (state.data.isEmpty()) item { StatusPanel(state, "No RWA markets available.") }
+            is Load.Ready -> if (state.data.isEmpty()) item { Box(gutter) { StatusPanel(state, "No RWA markets available.") } }
             else items(state.data, key = { it.mint }) { asset ->
-                Panel(onClick = { open(asset.mint) }) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text(asset.symbol, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text(asset.name, color = Muted)
+                Panel(gutter.padding(bottom = 12.dp), onClick = { open(asset.mint) }) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val accent = when (asset.category) {
+                            "Treasury" -> SolanaMint
+                            "Commodity" -> CautionAmber
+                            else -> SolanaViolet
                         }
-                        Badge(asset.category, GeckoLime)
+                        Box(Modifier.size(44.dp).background(accent.copy(alpha = .12f), CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            Icon(when (asset.category) {
+                                "Treasury" -> Icons.Outlined.AccountBalance
+                                "Commodity" -> Icons.Outlined.Diamond
+                                else -> Icons.Outlined.ShowChart
+                            }, null, tint = accent)
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(asset.symbol, style = MaterialTheme.typography.titleMedium)
+                            Text(asset.name, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Badge(asset.category, accent)
                     }
+                    HorizontalDivider()
                     Row(Modifier.fillMaxWidth()) {
-                        Metric("Solana price", price(asset.price), Modifier.weight(1f))
+                        Metric("Solana price", price(asset.price), Modifier.weight(1.1f))
                         Metric("Reference", price(asset.reference), Modifier.weight(1f))
-                        Metric("Spread", percent(asset.spread), Modifier.weight(1f), changeColor(asset.spread))
+                        Metric("Spread", percent(asset.spread), Modifier.weight(.85f), changeColor(asset.spread))
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Metric("Liquidity", compact(asset.liquidity))
-                        Text("Open audit →", color = SolanaMint, style = MaterialTheme.typography.labelMedium)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Liq.  ${compact(asset.liquidity)}", Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.labelMedium)
+                        Text("Open audit", color = GeckoLime, style = MaterialTheme.typography.labelLarge)
+                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = GeckoLime)
                     }
                 }
             }
-            else -> item { StatusPanel(state, "No RWA markets loaded.", retry) }
+            else -> item { Box(gutter) { StatusPanel(state, "No RWA markets loaded.", retry) } }
         }
     }
 }
@@ -236,16 +384,16 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) testAlert() else show("Notification permission was not granted.")
     }
-    LazyColumn(modifier, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageHeading("04 / SEEKER", "Wallet & Alerts", "Connect a wallet, check Seeker holdings, and manage token alerts.") }
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { RouteHeader("Wallet", "Seeker holdings and token alerts.", R.drawable.satchel) }
         item {
-            Panel {
-                Eyebrow("MOBILE WALLET ADAPTER")
+            Panel(gutter) {
+                Text("Mobile Wallet Adapter", style = MaterialTheme.typography.titleMedium)
                 val address = wallet.address
                 if (address == null) {
                     SeekerConnectButton(onClick = { model.connect(host) }, enabled = !wallet.isLoading)
                 } else {
-                    Text(address, style = MaterialTheme.typography.bodySmall)
+                    Text(address, color = Muted, style = MaterialTheme.typography.bodySmall)
                     when (val state = seeker) {
                         is Load.Ready -> {
                             val data = state.data
@@ -253,7 +401,7 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
                                 Badge(if (data.hasSgt) "SGT verified" else "No SGT", if (data.hasSgt) SolanaMint else Muted)
                                 Badge(if (data.hasSkr) "SKR verified" else "No SKR", if (data.hasSkr) SolanaViolet else Muted)
                             }
-                            Text(data.tier, color = Muted)
+                            Badge(data.tier, CautionAmber)
                             Row(Modifier.fillMaxWidth()) {
                                 Metric("SOL balance", "${data.solBalance} SOL", Modifier.weight(1f))
                                 Metric("SKR balance", "${data.skrBalance} SKR", Modifier.weight(1f))
@@ -261,7 +409,7 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
                         }
                         else -> StatusPanel(state, "Wallet holdings unavailable.") { model.refreshSeeker() }
                     }
-                    SpringButton(onClick = { model.signMessage(host, "GeckoLens wallet verification\nWallet: $address\nNonce: ${UUID.randomUUID()}\nThis message does not authorize a transaction.") },
+                    SpringButton(modifier = Modifier.fillMaxWidth(), onClick = { model.signMessage(host, "GeckoLens wallet verification\nWallet: $address\nNonce: ${UUID.randomUUID()}\nThis message does not authorize a transaction.") },
                         enabled = !wallet.isLoading) { Text("Sign Verification Message") }
                     TextButton(onClick = { model.disconnect() }, enabled = !wallet.isLoading) { Text("Disconnect") }
                 }
@@ -269,9 +417,9 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
             }
         }
         item {
-            Panel {
+            Panel(gutter) {
                 Text("Price Alerts", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                Text("Thresholds are checked while GeckoLens is open.", color = Muted)
+                Text("Checks every minute here and periodically in the background.", color = Muted)
                 OutlinedButton(onClick = {
                     if (Build.VERSION.SDK_INT >= 33 && host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -281,13 +429,13 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
             }
         }
         items(alerts) { alert ->
-            Panel {
+            Panel(gutter) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(alert.symbol, fontWeight = FontWeight.Bold)
                         Text("${alert.metric.label} ${price(alert.target)}", color = Muted)
                     }
-                    Badge(if (alert.triggered) "Triggered" else "Watching")
+                    Badge(if (alert.triggered) "Triggered" else "Watching", if (alert.triggered) CautionAmber else SolanaMint)
                     IconButton(onClick = { model.removeAlert(alert) }) { Icon(Icons.Outlined.Close, "Remove alert") }
                 }
             }

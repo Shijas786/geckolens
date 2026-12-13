@@ -1,16 +1,18 @@
 package com.geckolens.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geckolens.data.ATTRIBUTION
@@ -48,38 +50,39 @@ internal fun changeColor(value: Double?) = when {
 }
 
 @Composable
-internal fun Eyebrow(text: String, color: Color = SolanaMint) {
-    Text(text, color = color, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-        fontSize = 11.sp, letterSpacing = 1.4.sp)
+internal fun Badge(label: String, color: Color = SolanaMint) {
+    Text(label, color = color, style = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.background(color.copy(alpha = .115f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp))
 }
 
 @Composable
-internal fun PageHeading(label: String, title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Eyebrow(label)
-        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Muted)
+internal fun Attribution() = Text(ATTRIBUTION, color = Muted, style = MaterialTheme.typography.labelSmall)
+
+@Composable
+internal fun TokenMark(seed: String, symbol: String, modifier: Modifier = Modifier.size(43.dp)) {
+    val colors = listOf(SolanaViolet, SolanaMint, RiskCoral, CautionAmber, GeckoLime, Color(0xFF7BD4FF))
+    val tint = colors[Math.floorMod(seed.hashCode(), colors.size)]
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val radius = size.minDimension / 2
+            drawCircle(Brush.linearGradient(listOf(Ink, tint, tint.copy(alpha = .65f)),
+                -center, center * 2f))
+            drawCircle(Obsidian.copy(alpha = .24f), radius * .81f, style = Stroke(1.dp.toPx()))
+            drawCircle(Ink.copy(alpha = .55f), radius * .07f, center - Offset(radius * .55f, radius * .55f))
+        }
+        val initial = symbol.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: '?'
+        Text(initial.toString(), color = Obsidian, fontFamily = Dash, fontSize = 18.sp, maxLines = 1)
     }
 }
 
 @Composable
-internal fun Badge(label: String, color: Color = SolanaMint) {
-    val shape = RoundedCornerShape(10.dp)
-    Text(label, color = color, style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.background(color.copy(alpha = .09f), shape)
-            .border(1.dp, color.copy(alpha = .25f), shape).padding(horizontal = 9.dp, vertical = 5.dp))
-}
-
-@Composable
-internal fun Attribution() = Badge(ATTRIBUTION, GeckoLime)
-
-@Composable
 internal fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(24.dp)
     val colors = CardDefaults.cardColors(containerColor = Elevated)
-    val style = modifier.fillMaxWidth().border(1.dp, Border, shape)
+    val style = modifier.fillMaxWidth()
     val body: @Composable () -> Unit = {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
     if (onClick == null) Card(style, shape = shape, colors = colors, content = { body() })
     else Card(onClick, style, shape = shape, colors = colors, content = { body() })
@@ -89,14 +92,15 @@ internal fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
 internal fun Metric(label: String, value: String, modifier: Modifier = Modifier, color: Color = Ink) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, color = Muted, style = MaterialTheme.typography.labelSmall)
-        Text(value, color = color, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+        Text(value, color = color, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
 internal fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(27.dp), strokeWidth = 2.dp)
+    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(82.dp), strokeWidth = 2.dp, trackColor = Border)
+        Pip(Modifier.size(65.dp), searching = true)
     }
 }
 
