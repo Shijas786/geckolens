@@ -2,7 +2,7 @@
 
 **Two Solana tokens call themselves Bonk. Which address did you mean to buy?**
 
-[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.2.2/geckolens-v1.2.2.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://youtu.be/77TxSQGkfwY) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
+[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.2.2/geckolens-v1.2.2.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://youtu.be/65fLBrH8jOI) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
 
 GeckoLens checks a mint against [CoinGecko’s Solana token list](https://tokens.coingecko.com/solana/all.json) before you connect a wallet. Share a mint from chat, scan a QR code or pick a screenshot. When a ticker matches but the address doesn't, open the listed mint directly from the warning and compare liquidity, pool age, trading activity and token permissions. A listing isn't an endorsement, and the Safety Score is a heuristic, not a guarantee of safety.
 
