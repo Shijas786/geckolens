@@ -114,6 +114,10 @@ function topPools(payload, token) {
 }
 
 function audit({ mintAuthority, freezeAuthority, top10HolderPct, liquidityUsd }) {
+  // Mint and freeze authorities are facts, not verdicts: regulated tokens like
+  // USDC carry both by design. They weigh on the score in proportion to how
+  // trapped a holder would be, so deep-liquidity tokens keep a high score while
+  // thin tokens with active permissions are penalized hard.
   const riskFactors = []
   let safetyScore = 100
   function check(condition, penalty, reason) {
@@ -122,18 +126,28 @@ function audit({ mintAuthority, freezeAuthority, top10HolderPct, liquidityUsd })
       riskFactors.push(reason)
     }
   }
-  check(mintAuthority === undefined, 20, 'Mint authority could not be verified.')
-  check(Boolean(mintAuthority), 25, 'Mint authority can issue additional tokens.')
-  check(freezeAuthority === undefined, 15, 'Freeze authority could not be verified.')
-  check(Boolean(freezeAuthority), 20, 'Freeze authority can freeze token accounts.')
-  check(top10HolderPct === null, 26, 'Largest-token-account concentration could not be verified.')
-  check(top10HolderPct !== null && top10HolderPct >= 50, 30, 'The 10 largest token accounts hold at least half the supply.')
-  check(top10HolderPct !== null && top10HolderPct >= 25 && top10HolderPct < 50, 15, 'The 10 largest token accounts hold at least a quarter of the supply.')
-  check(liquidityUsd === null, 15, 'Pool liquidity could not be verified.')
-  check(liquidityUsd !== null && liquidityUsd < 10_000, 25, 'Reported liquidity is below $10,000.')
-  if (mintAuthority !== null || freezeAuthority !== null || liquidityUsd === null || liquidityUsd < 10_000) {
-    safetyScore = Math.min(74, safetyScore)
+  const shallow = liquidityUsd === null || liquidityUsd < 100_000
+  const dust = liquidityUsd !== null && liquidityUsd < 10_000
+  if (Boolean(mintAuthority)) {
+    riskFactors.push('Mint authority can issue additional tokens.')
+    if (dust) check(true, 20, 'With liquidity this thin, new supply would be hard to exit around.')
+    else if (shallow) check(true, 10, 'Mint authority matters more while liquidity is limited.')
   }
+  if (Boolean(freezeAuthority)) {
+    riskFactors.push('Freeze authority can freeze token accounts.')
+    if (dust) check(true, 15, 'With liquidity this thin, a freeze could trap a position.')
+    else if (shallow) check(true, 8, 'Freeze authority matters more while liquidity is limited.')
+  }
+  check(mintAuthority === undefined, 15, 'Mint authority could not be verified.')
+  check(freezeAuthority === undefined, 15, 'Freeze authority could not be verified.')
+  check(top10HolderPct === null, 15, 'Largest-token-account concentration could not be verified.')
+  check(top10HolderPct !== null && top10HolderPct >= 50, 25, 'The 10 largest token accounts hold at least half the supply.')
+  check(top10HolderPct !== null && top10HolderPct >= 25 && top10HolderPct < 50, 12, 'The 10 largest token accounts hold at least a quarter of the supply.')
+  check(liquidityUsd === null, 10, 'Pool liquidity could not be verified.')
+  check(liquidityUsd !== null && liquidityUsd < 10_000, 25, 'Reported liquidity is below $10,000.')
+  check(liquidityUsd !== null && liquidityUsd >= 10_000 && liquidityUsd < 100_000, 10, 'Reported liquidity is below $100,000.')
+  if (liquidityUsd === null || dust || top10HolderPct === null || top10HolderPct >= 25 ||
+      mintAuthority === undefined || freezeAuthority === undefined) safetyScore = Math.min(74, safetyScore)
   safetyScore = Math.max(0, safetyScore)
   return { safetyScore, riskLevel: safetyScore >= 75 ? 'SAFE' : safetyScore >= 45 ? 'CAUTION' : 'HIGH_RISK', riskFactors }
 }
