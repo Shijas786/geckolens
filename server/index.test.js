@@ -16,18 +16,31 @@ test('sweep aggregates raw amounts per mint and flags a namesake, not the listed
   const other = 'BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY'
   const get = await serve(t, (url, options) => {
     if (url.hostname === 'tokens.coingecko.com') return json({ tokens: [{ address: BONK, symbol: 'BONK' }] })
-    if (url.pathname.includes('/multi/')) return json({ data: [token(other, { symbol: 'Bonk' })] })
+    if (url.pathname.includes('/multi/')) return json({ data: [
+      token(other, { symbol: 'Bonk', price_usd: '20' }), token(BONK, { price_usd: '0.00004' }),
+    ] })
     const [, { programId }] = JSON.parse(options.body).params
-    const account = (mint, amount, decimals = 5) => ({ account: { owner: programId, data: { parsed: { info: {
-      owner: POOL, mint, tokenAmount: { amount, decimals }, state: 'initialized',
+    const account = (mint, amount, decimals = 5, uiAmountString) => ({ account: { owner: programId, data: { parsed: { info: {
+      owner: POOL, mint, tokenAmount: { amount, decimals, uiAmountString }, state: 'initialized',
     } } } } })
-    return rpc(programId === TOKEN_2022 ? [account(other, '32'), account(SGT, '1', 0)] :
+    return rpc(programId === TOKEN_2022 ? [account(other, '32', 5, '0.0016'), account(SGT, '1', 0)] :
       [account(BONK, '9007199254740992'), account(BONK, '3'), account(USDC, '0')])
   })
   const { body } = await get(ROUTE+'wallet/'+POOL+'/sweep')
   assert.equal(body.total, 2)
+  assert.deepEqual(body.holdings.map(h => h.priceUsd), [null, 0.00004])
+  assert.deepEqual(body.holdings.map(h => h.uiAmount), [0.0016, null])
   assert.deepEqual(body.holdings.map(h => [h.mint, h.status, h.amount]),
     [[other, 'DIFFERENT_MINT', '32'], [BONK, 'LISTED', '9007199254740995']])
+})
+test('wallet prices are independent of the wallet and missing quotes stay unknown', async t => {
+  const get = await serve(t, url => {
+    assert.equal(url.searchParams.get('ids'), 'solana,seeker')
+    assert.equal(url.searchParams.get('include_24hr_change'), 'true')
+    return json({ solana: { usd: 57.45, usd_24h_change: -1.03 } })
+  })
+  assert.deepEqual((await get(ROUTE + 'wallet-prices')).body,
+    { sol: { price: 57.45, change: -1.03 }, skr: null, attribution: ATTRIBUTION })
 })
 const ATTRIBUTION = 'Powered by CoinGecko API'
 const ROUTE = '/api/solana/'
@@ -126,6 +139,22 @@ test('health, discovery, search, and cache freshness during an upstream outage',
   assert.deepEqual(stale.body, first.body)
   now = 600_000
   assert.equal((await get(ROUTE + 'trending')).response.status, 503)
+})
+
+test('comparison profiles require an exact mint and never invent missing clues', async t => {
+  const get = await serve(t, url => json({ data: { attributes: url.pathname.includes(USDC)
+    ? { address: USDC, websites: ['invalid'] }
+    : { address: SOL, websites: ['https://www.example.org/about'], holders: {
+        count: 800, distribution_percentage: { top_10: '40.2' },
+      } },
+  } }))
+  const profile = mint => get(ROUTE + 'mint-profile/' + mint)
+  assert.deepEqual((await profile(SOL)).body,
+    { mint: SOL, domain: 'example.org', holders: 800, top10Pct: 40.2, attribution: ATTRIBUTION })
+  assert.deepEqual((await profile(USDC)).body,
+    { mint: USDC, domain: null, holders: null, top10Pct: null, attribution: ATTRIBUTION })
+  assert.equal((await profile(BONK)).response.status, 503)
+  assert.equal((await profile('bad')).response.status, 400)
 })
 
 test('Demo uses CoinGecko headers for both APIs and falls back without credentials', async t => {
@@ -235,7 +264,8 @@ test('same ticker never substitutes for a mint, even during a market outage', as
   const get = await serve(t, (url, options) => {
     if (url.hostname === 'tokens.coingecko.com') {
       listings++
-      return json({ tokens: [{ address: BONK, name: 'Bonk', symbol: 'BONK' }] })
+      return json({ tokens: [{ address: BONK, name: 'Bonk', symbol: 'BONK' },
+        { address: SOL, name: 'Second listing', symbol: ' Bonk ' }] })
     }
     if (url.hostname === 'api.coingecko.com') return json({ [BONK]: { usd: 0.00002 } })
     if (url.hostname === 'api.dexscreener.com') return json([BONK, USDC].map(address => ({
@@ -250,10 +280,11 @@ test('same ticker never substitutes for a mint, even during a market outage', as
   })
   const { body: listed } = await get(ROUTE + 'token/' + BONK)
   assert.equal(listed.identity.status, 'LISTED')
+  assert.deepEqual(listed.identity.matches.map(t => t.mint), [BONK, SOL])
   assert.equal(listed.priceUsd, 0.00002)
   const { body: other } = await get(ROUTE + 'token/' + USDC)
   assert.equal(other.identity.status, 'DIFFERENT_MINT')
-  assert.equal(other.identity.matches[0].mint, BONK)
+  assert.deepEqual(other.identity.matches.map(t => t.mint), [BONK, SOL])
   assert.equal(other.riskLevel, 'CAUTION')
   assert.equal(other.mint, USDC)
   assert.equal(other.topPools[0].mint, USDC)

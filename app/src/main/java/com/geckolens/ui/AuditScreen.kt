@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,11 +46,12 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geckolens.MainViewModel
-import com.geckolens.BuildConfig
 import com.geckolens.R
 import com.geckolens.widget.GeckoLensWidgetProvider
 import com.geckolens.widget.WidgetKind
@@ -63,6 +65,8 @@ import com.geckolens.util.solanaPayUri
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
 
 @Composable
@@ -71,6 +75,12 @@ internal fun AuditScreen(
     state: Load<Audit>, retry: () -> Unit, show: (String) -> Unit,
 ) {
     val audit = (state as? Load.Ready)?.data
+    val alternatives = audit?.alternatives.orEmpty()
+    var selected by rememberSaveable(audit?.mint) { mutableIntStateOf(0) }
+    val other = alternatives.getOrNull(selected) ?: alternatives.firstOrNull()
+    val firstProfile = comparisonData(if (other != null) audit?.mint else null, model::mintProfile)
+    val otherProfile = comparisonData(other?.mint, model::mintProfile)
+    val otherAudit = comparisonData(other?.mint, model::comparisonAudit)
     LaunchedEffect(state) {
         if (state is Load.Loading) {
             kotlinx.coroutines.delay(450)
@@ -145,49 +155,55 @@ internal fun AuditScreen(
                     if (audit.registryStale) Text("Cached token list · up to 24 hours old", color = CautionAmber)
                     Text(label, style = MaterialTheme.typography.labelLarge,
                         color = if (collision || audit.registryStale) CautionAmber else if (audit.identity == "LISTED") SolanaMint else Muted)
-                    if (collision) audit.matches.forEach { match ->
-                        SelectionContainer {
-                            Text(match.mint, Modifier.padding(top = 6.dp), color = Ink, style = MaterialTheme.typography.bodySmall)
-                        }
-                        TextButton(onClick = { model.openAudit(match.mint, compareWith = audit) }) {
-                            Text("Compare with listed ${match.symbol}  →")
-                        }
+                    if (other != null) {
+                        Text(if (collision) "Names and logos can be copied. Check the full mint before signing."
+                            else "Several listed mints share this ticker. Check the full mint before signing.",
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
-                model.comparison?.let { original ->
-                    Panel(inset.padding(top = 12.dp)) {
-                        Text("Mint comparison", style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            listOf(original, audit).forEach { token ->
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    val scanned = token == original
-                                    Text(if (scanned) "First mint" else if (token.identity == "LISTED") "Listed mint" else "Other mint",
-                                        color = if (scanned) CautionAmber else SolanaMint)
-                                    TokenMark(token.mint, token.symbol, token.imageUrl, Modifier.size(34.dp))
-                                    Text("${token.mint.take(6)}…${token.mint.takeLast(5)}", fontWeight = FontWeight.Bold)
-                                    Text("Liquidity ${compact(token.liquidity)}", style = MaterialTheme.typography.bodySmall)
-                                    val freeze = when {
-                                        !token.authoritiesVerified -> "unknown"
-                                        token.freezeAuthority == null -> "revoked"
-                                        else -> "active"
-                                    }
-                                    Text("Freeze: $freeze", style = MaterialTheme.typography.bodySmall)
-                                    Text(if (token.stale || token.registryStale) "Last known" else token.source, color = Muted,
-                                        style = MaterialTheme.typography.labelSmall)
-                                }
+                if (other != null) {
+                    Column(inset.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Mint comparison", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Attribution()
+                        }
+                        if (alternatives.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            alternatives.forEachIndexed { index, option ->
+                                FilterChip(selected = option == other, onClick = { selected = index },
+                                    modifier = Modifier.weight(1f), label = {
+                                        Text("${option.mint.take(4)}…${option.mint.takeLast(4)}", maxLines = 1,
+                                            style = MaterialTheme.typography.labelSmall)
+                                    })
                             }
                         }
-                        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
-                            val text = "Different Solana mints · ${audit.symbol}\n" +
-                                "First: https://solscan.io/token/${original.mint}\n" +
-                                "Compare: https://solscan.io/token/${audit.mint}\n" +
-                                "Compare the full addresses before signing. A listing is not a safety guarantee.\n" +
-                                "GeckoLens · $ATTRIBUTION"
-                            val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                            host.startActivity(Intent.createChooser(share, "Share mint comparison"))
-                        }) {
-                            Icon(Icons.Outlined.Share, null, Modifier.size(17.dp))
-                            Text("  Share both addresses")
+                        val listed = (otherAudit as? Load.Ready)?.data
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                            MintColumn("Your mint", audit.mint, audit.name, audit.symbol, audit,
+                                firstProfile, if (collision) CautionAmber else SolanaViolet)
+                            MintColumn(if (audit.stale || audit.registryStale) "Cached listing" else "Listed mint",
+                                other.mint, other.name ?: other.symbol, other.symbol, listed, otherProfile, SolanaMint)
+                        }
+                        if (otherAudit is Load.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (otherAudit is Load.Error) Text("Listed mint details unavailable. You can still compare addresses.",
+                            color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("A listing doesn’t guarantee safety. A different mint alone doesn’t prove a scam.",
+                            style = MaterialTheme.typography.bodySmall, color = Muted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                                val text = "Different Solana mints · ${audit.symbol}\n" +
+                                    "Checked: https://solscan.io/token/${audit.mint}\n" +
+                                    "Compare: https://solscan.io/token/${other.mint}\n" +
+                                    "Compare the full addresses before signing. A listing is not a safety guarantee.\n" +
+                                    "GeckoLens · $ATTRIBUTION"
+                                val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                                host.startActivity(Intent.createChooser(share, "Share mint comparison"))
+                            }) {
+                                Icon(Icons.Outlined.Share, null, Modifier.size(17.dp))
+                                Text("  Share both")
+                            }
+                            SpringButton(modifier = Modifier.weight(1f), onClick = { model.openAudit(other.mint) }) {
+                                Text("Audit other mint")
+                            }
                         }
                     }
                 }
@@ -209,9 +225,6 @@ internal fun AuditScreen(
                         else widgetPicker = true
                     }
                 }
-            }
-            item(key = "receipt:${audit.mint}:${wallet.address}") {
-                MintReceiptPanel(host, model, wallet, audit.mint, inset)
             }
             if (audit.mint != USDC_MINT && audit.decimals in 0..19) {
                 item(key = "exit:${audit.mint}:${wallet.address}") { ExitTest(model, audit, wallet.address, inset) }
@@ -288,6 +301,57 @@ internal fun AuditScreen(
 }
 
 @Composable
+private fun <T> comparisonData(mint: String?, fetch: suspend (String) -> T): Load<T> {
+    if (mint == null) return Load.Idle
+    return key(mint) {
+        produceState<Load<T>>(Load.Loading) {
+            value = try {
+                Load.Ready(fetch(mint))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Load.Error("Unavailable")
+            }
+        }.value
+    }
+}
+
+@Composable
+private fun RowScope.MintColumn(label: String, mint: String, name: String, symbol: String, audit: Audit?,
+                                state: Load<MintProfile>, accent: Color) {
+    val profile = (state as? Load.Ready)?.data
+    val shape = RoundedCornerShape(20.dp)
+    Column(Modifier.weight(1f).fillMaxHeight().clip(shape)
+        .background(Brush.verticalGradient(listOf(accent.copy(.18f), Elevated, Elevated)))
+        .border(1.dp, accent.copy(.42f), shape).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TokenMark(mint, symbol, audit?.imageUrl, Modifier.size(30.dp))
+            Text(label, Modifier.padding(start = 7.dp), color = accent, style = MaterialTheme.typography.labelLarge)
+        }
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+        SelectionContainer {
+            Text(mint, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+        }
+        HorizontalDivider(color = Border)
+        Metric("Liquidity", compact(audit?.liquidity))
+        Metric("Holders", profile?.holders?.let { String.format(Locale.US, "%,d", it) } ?: "—")
+        Metric("Top 10 share", (profile?.top10Pct ?: audit?.topHolders)?.let {
+            if (it > 99.99 && it < 100) ">99.99%" else String.format(Locale.US, "%.2f%%", it)
+        } ?: "—")
+        Metric("Freeze authority", when {
+            audit?.authoritiesVerified != true -> "Unknown"
+            audit.freezeAuthority == null -> "Revoked"
+            else -> "Active"
+        })
+        Metric("Project website", profile?.domain ?: if (profile == null) "—" else "Not provided")
+        if (state is Load.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (audit != null) Text(if (audit.stale) "Last known · ${audit.source}" else audit.source,
+            color = Muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
 private fun ExitTest(model: MainViewModel, audit: Audit, address: String?, inset: Modifier) {
     val sweep by model.sweep.collectAsStateWithLifecycle()
     val holding = (sweep as? Load.Ready)?.data?.takeIf { it.owner == address }?.holdings
@@ -354,61 +418,6 @@ private fun ExitTest(model: MainViewModel, audit: Audit, address: String?, inset
             is Load.Error -> Text(state.message, color = CautionAmber)
             else -> Unit
         }
-    }
-}
-
-@Composable
-private fun MintReceiptPanel(host: ComponentActivity, model: MainViewModel, wallet: WalletUiState, mint: String, inset: Modifier) {
-    val address = wallet.address
-    var review by remember(mint, address) { mutableStateOf<MintReceipt?>(null) }
-    var receipt by rememberSaveable(mint, address) { mutableStateOf<String?>(null) }
-    var requested by remember(mint, address) { mutableStateOf(false) }
-    Panel(inset) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.ReceiptLong, null, tint = GeckoLime)
-            Text("  Mint receipt", style = MaterialTheme.typography.titleMedium)
-        }
-        val link = receipt
-        if (link == null) {
-            Text("Prove which address you checked. No transfer, fee or endorsement.", color = Muted,
-                style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !wallet.isLoading, onClick = {
-                requested = true
-                if (address == null) model.connect(host) else review = MintReceipt(address, mint)
-            }) { Text(if (address == null) "Connect to sign a receipt" else "Review & sign receipt") }
-            if (requested) wallet.message?.takeIf { !it.startsWith("Signature:") }?.let {
-                Text(it, color = CautionAmber, style = MaterialTheme.typography.bodySmall)
-            }
-        } else {
-            Text("Signed for ${mint.take(6)}…${mint.takeLast(5)}. Verify the signature in your browser.",
-                color = Muted, style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(modifier = Modifier.weight(1f), onClick = {
-                    host.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(link)))
-                }) { Text("Verify") }
-                SpringButton(modifier = Modifier.weight(1f), onClick = {
-                    val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
-                    host.startActivity(Intent.createChooser(share, "Share signed receipt"))
-                }) { Text("Share") }
-            }
-        }
-    }
-    review?.let { draft ->
-        AlertDialog(onDismissRequest = { review = null }, containerColor = Elevated,
-            title = { Text("Sign this message?") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(draft.message, style = MaterialTheme.typography.bodyMedium)
-                    Text("Anyone with the link can see your public wallet, mint and signature.", color = CautionAmber)
-                }
-            },
-            dismissButton = { TextButton(onClick = { review = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(onClick = {
-                review = null
-                model.signMessage(host, draft.message) { signature ->
-                    receipt = BuildConfig.RECEIPT_URL + "#" + draft.fragment(signature)
-                }
-            }) { Text("Open wallet") } })
     }
 }
 

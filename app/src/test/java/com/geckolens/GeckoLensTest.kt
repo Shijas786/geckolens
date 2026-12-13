@@ -11,6 +11,62 @@ import org.junit.Test
 
 class GeckoLensTest {
     @Test
+    fun balanceUsesExactMintsAndNeverCountsSkrTwice() {
+        val status = SeekerStatus(2.0, true, true, 1.5, "Seeker Verified")
+        val prices = WalletPrices(WalletMarket(50.0, null), WalletMarket(0.5, null))
+        val holdings = listOf(
+            Holding(SKR_MINT, "1500000", 6, "SKR", "LISTED", true, 0.5),
+            Holding(USDC_MINT, "2500000", 6, "USDC", "LISTED", false, 1.0),
+            Holding(SOL_MINT, "1000000000", 9, "WSOL", "LISTED", false, 50.0),
+        )
+        val assets = walletAssets(status, prices, Sweep("owner", holdings, 3, false))
+        assertEquals(listOf("SOL", "SKR", "USDC", "WSOL"), assets.map { it.symbol })
+        assertTrue(assets[1].holding?.frozen == true)
+        assertEquals(153.25, assets.sumOf { requireNotNull(it.value) }.toDouble(), 0.0)
+    }
+
+    @Test
+    fun scaledToken2022BalancesUseTheUiAmount() {
+        val spyx = Holding(USDC_MINT, "1000000", 6, "SPYx", "LISTED", false, 600.0, uiAmount = 1.05)
+        val asset = walletAssets(null, null, Sweep("owner", listOf(spyx), 1, false)).single()
+        assertEquals("1.05", asset.units)
+        assertEquals(630.0, requireNotNull(asset.value).toDouble(), 1e-9)
+        assertEquals("1", spyx.units)
+    }
+
+    @Test
+    fun unavailableAndUnlistedBalancesAreNotWorthZero() {
+        val spoof = Holding(USDC_MINT, "1000000", 6, "SKR", "DIFFERENT_MINT", false, 500.0)
+        val assets = walletAssets(SeekerStatus(0.0, false, true, 1.5, "Standard"), null,
+            Sweep("owner", listOf(spoof), 1, false))
+        assertEquals(java.math.BigDecimal.ZERO, assets[0].value)
+        assertNull(assets[1].value)
+        assertNull(assets[2].value)
+        assertTrue(walletAssets(null, null, null).isEmpty())
+    }
+
+    @Test
+    fun profileMustMatchRequestedMintAndMissingDataIsNotZero() {
+        val json = JSONObject("""{"mint":"$SOL_MINT","top10Pct":101,"domain":"example.org"}""")
+        assertEquals(MintProfile(null, null, "example.org"), parseMintProfile(json, SOL_MINT))
+        assertThrows(IllegalArgumentException::class.java) { parseMintProfile(json, USDC_MINT) }
+    }
+
+    @Test
+    fun comparisonExcludesTheScannedMintAndKeepsDistinctListings() {
+        val audit = parseAudit(JSONObject("""{
+            "mint":"$SOL_MINT","symbol":"TEST","name":"Example","safetyScore":50,"riskLevel":"CAUTION",
+            "riskFactors":[],"authoritiesVerified":false,"ohlcv":[],"recentTrades":[],
+            "identity":{"status":"LISTED","matches":[
+                {"mint":"$SOL_MINT","symbol":"TEST"},{"mint":"$USDC_MINT","symbol":"TEST","name":"Second"},
+                {"mint":"$USDC_MINT","symbol":"TEST"},{"mint":"bad","symbol":"TEST"}]}
+        }"""))
+        assertEquals(listOf(MintMatch(USDC_MINT, "TEST", "Second")), audit.alternatives)
+        assertTrue(audit.copy(matches = audit.matches.take(1)).alternatives.isEmpty())
+        assertEquals(audit.alternatives, audit.copy(identity = "DIFFERENT_MINT").alternatives)
+    }
+
+    @Test
     fun shareSheetRequiresOneUnambiguousMint() {
         assertEquals(SOL_MINT, sharedMint("Check this: $SOL_MINT."))
         assertEquals(SOL_MINT, sharedMint("https://solscan.io/token/$SOL_MINT?ref=chat"))

@@ -71,7 +71,7 @@ internal fun LensScreen(modifier: Modifier, open: (String) -> Unit) {
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
     LazyColumn(modifier.imePadding(), contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { RouteHeader("Lens", "Scan a Solana token QR or paste a mint address.", R.drawable.scope) }
+        item { RouteHeader("Check any token", "Scan or paste a Solana mint. We’ll show other listings with the same ticker.", R.drawable.scope) }
         item {
             Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(261.dp).clip(RoundedCornerShape(26.dp)).background(Elevated), contentAlignment = Alignment.Center) {
                 if (allowed) {
@@ -107,7 +107,22 @@ internal fun LensScreen(modifier: Modifier, open: (String) -> Unit) {
                     SpringButton(onClick = {
                         val parsed = parseMint(mint)
                         if (parsed == null) problem = "Enter a valid Solana mint address." else open(parsed)
-                    }, enabled = mint.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Audit token") }
+                    }, enabled = mint.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Check mint") }
+                }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Try a ticker mix-up", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "JUP" to "JUPrJXKV6MyLkbFgZMDXPn7mYR4yqMNn5Pwg27zcyyG",
+                        "WIF" to "FXY7wYo5N5BhXFsJ8izNgiScQatuUgHHbdgbvLfppump",
+                        "BONK" to "BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY",
+                    ).forEach { (symbol, address) ->
+                        OutlinedButton(onClick = { open(address) }, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp)) { Text("$symbol  →") }
+                    }
                 }
             }
         }

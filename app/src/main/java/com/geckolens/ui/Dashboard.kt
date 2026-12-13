@@ -64,7 +64,6 @@ import com.geckolens.util.AlertNotifier
 import com.geckolens.util.FeedbackEngine
 import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
-import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -216,20 +215,7 @@ private fun Watchlist(open: (String) -> Unit, scan: () -> Unit) {
     LaunchedEffect(Unit) {
         if (pins.isNotEmpty()) GeckoLensWidgetProvider.refresh(context, WidgetKind.WATCH)
     }
-    if (pins.isEmpty()) {
-        Row(gutter.padding(bottom = 12.dp).clip(RoundedCornerShape(23.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF392660), Elevated)))
-            .clickable { open("BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY") }
-            .padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.scope), null, Modifier.size(44.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text("The Bonk challenge", fontWeight = FontWeight.Bold)
-                Text("Two mints. Which one is listed?", color = Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            Text("Try it →", color = GeckoLime, style = MaterialTheme.typography.labelLarge)
-        }
-        return
-    }
+    if (pins.isEmpty()) return
     Column(gutter.padding(bottom = 12.dp).clip(RoundedCornerShape(23.dp))
         .background(Brush.horizontalGradient(listOf(Color(0xFF392660), Elevated)))) {
         Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -294,6 +280,21 @@ private fun RadarScreen(
     val showFlow = LocalDensity.current.fontScale <= 1.1f
     LazyColumn(modifier.imePadding(), contentPadding = PaddingValues(bottom = 20.dp)) {
         item { if (query.isBlank()) HunterHud(hunter, wallet, onWallet, equip) }
+        item {
+            if (query.isBlank()) Row(gutter.fillMaxWidth().padding(bottom = 12.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF583099), Color(0xFF302052))))
+                .clickable(role = Role.Button, onClick = onScan)
+                .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.scope), null, Modifier.size(46.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Display("Check any token", 21)
+                    Text("Scan a QR or paste a Solana mint", style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.Outlined.QrCodeScanner, null, tint = Obsidian,
+                    modifier = Modifier.background(GeckoLime, CircleShape).padding(11.dp).size(23.dp))
+            }
+        }
         item { if (query.isBlank()) Watchlist(open, onScan) }
         item {
             Row(gutter.fillMaxWidth().padding(top = if (query.isBlank()) 0.dp else 12.dp)
@@ -314,8 +315,6 @@ private fun RadarScreen(
                     })
                 if (query.isNotEmpty()) IconButton(onClick = { onQuery(""); focus.clearFocus() }) {
                     Icon(Icons.Outlined.Close, "Clear search")
-                } else IconButton(onClick = onScan) {
-                    Icon(Icons.Outlined.QrCodeScanner, "Scan token QR", tint = GeckoLime)
                 }
             }
         }
@@ -485,8 +484,6 @@ private fun RwaScreen(modifier: Modifier, state: Load<List<Rwa>>, retry: () -> U
 
 @Composable
 private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: MainViewModel, wallet: WalletUiState, show: (String) -> Unit) {
-    val seeker by model.seeker.collectAsStateWithLifecycle()
-    val sweep by model.sweep.collectAsStateWithLifecycle()
     val alerts by model.alerts.collectAsStateWithLifecycle()
     fun testAlert() {
         if (AlertNotifier.post(host, 8787, "GeckoLens test alert", "Your GeckoLens price and liquidity alerts are ready.")) {
@@ -498,103 +495,35 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
         if (granted) testAlert() else show("Notification permission was not granted.")
     }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { RouteHeader("Wallet", "Seeker holdings and token alerts.", R.drawable.satchel) }
-        item {
-            Panel(gutter) {
-                Text("Mobile Wallet Adapter", style = MaterialTheme.typography.titleMedium)
-                val address = wallet.address
-                if (address == null) {
-                    SeekerConnectButton(onClick = { model.connect(host) }, enabled = !wallet.isLoading)
-                } else {
-                    Text(address, color = Muted, style = MaterialTheme.typography.bodySmall)
-                    when (val state = seeker) {
-                        is Load.Ready -> {
-                            val data = state.data
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Badge(if (data.hasSgt) "SGT verified" else "No SGT", if (data.hasSgt) SolanaMint else Muted)
-                                Badge(if (data.hasSkr) "SKR verified" else "No SKR", if (data.hasSkr) SolanaViolet else Muted)
-                            }
-                            Badge(data.tier, CautionAmber)
-                            Row(Modifier.fillMaxWidth()) {
-                                Metric("SOL balance", "${data.solBalance} SOL", Modifier.weight(1f))
-                                Metric("SKR balance", "${data.skrBalance} SKR", Modifier.weight(1f))
-                            }
-                        }
-                        else -> StatusPanel(state, "Wallet holdings unavailable.") { model.refreshSeeker() }
-                    }
-                    SpringButton(modifier = Modifier.fillMaxWidth(), onClick = { model.signMessage(host, "GeckoLens wallet verification\nWallet: $address\nNonce: ${UUID.randomUUID()}\nThis message does not authorize a transaction.") },
-                        enabled = !wallet.isLoading) { Text("Sign Verification Message") }
-                    TextButton(onClick = { model.disconnect() }, enabled = !wallet.isLoading) { Text("Disconnect") }
-                }
-                wallet.message?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
-            }
-        }
-        if (wallet.address != null) {
-            val result = (sweep as? Load.Ready)?.data?.takeIf { it.owner == wallet.address }
+        val address = wallet.address
+        if (address == null) {
+            item { RouteHeader("Wallet", "Seeker holdings and token alerts.", R.drawable.satchel) }
             item {
                 Panel(gutter) {
-                    Text("Wallet sweep", style = MaterialTheme.typography.titleLarge)
-                    Text("Check up to 30 SPL and Token-2022 mints with positive balances and nonzero decimals. Read only.",
-                        color = Muted, style = MaterialTheme.typography.bodySmall)
-                    if (result != null) {
-                        val collisions = result.holdings.count { it.status == "DIFFERENT_MINT" }
-                        Text("${result.holdings.size} of ${result.total} checked · $collisions ticker conflicts",
-                            color = if (collisions > 0) CautionAmber else Ink)
-                        if (result.stale) Text("Last known token list", color = CautionAmber)
-                        Text("Tap a mint to audit or test an exit. $ATTRIBUTION", color = Muted,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (sweep is Load.Error) Text((sweep as Load.Error).message, color = CautionAmber)
-                    OutlinedButton(onClick = model::sweepWallet, enabled = sweep != Load.Loading) {
-                        Text(if (sweep == Load.Loading) "Checking mints…" else "Sweep my wallet")
-                    }
+                    Text("Your Solana balances", style = MaterialTheme.typography.titleLarge)
+                    Text("Connect to view SOL, SKR and your token holdings. Checking balances is read-only.",
+                        color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    SeekerConnectButton(onClick = { model.connect(host) }, enabled = !wallet.isLoading)
+                    wallet.message?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
                 }
             }
-            items(result?.holdings.orEmpty(), key = { it.mint }) { token ->
-                Panel(gutter, onClick = { model.openAudit(token.mint) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("${token.units} ${token.symbol}", fontWeight = FontWeight.Bold)
-                            Text("${token.mint.take(6)}…${token.mint.takeLast(6)}", color = Muted)
-                        }
-                        when (token.status) {
-                            "LISTED" -> Badge("Listed mint", SolanaMint)
-                            "DIFFERENT_MINT" -> Badge("Different mint", CautionAmber)
-                            "UNLISTED" -> Badge("Not listed", Muted)
-                            else -> Badge("Unknown", Muted)
-                        }
-                    }
-                    if (token.frozen) Text("Includes a frozen account", color = CautionAmber)
-                }
-            }
+        } else {
+            item(key = address) { ConnectedWallet(address, host, model, wallet, show) }
         }
         item {
-            var voice by remember { mutableStateOf(FeedbackEngine.voiceEnabled(host)) }
             Panel(gutter) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pip(Modifier.size(50.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Pip’s voice", style = MaterialTheme.typography.titleMedium)
-                        Text("Scans, warnings and rank-ups", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(checked = voice, onCheckedChange = {
-                        voice = it
-                        FeedbackEngine.enableVoice(host, it)
-                    })
+                    Icon(Icons.Outlined.Notifications, null, tint = CautionAmber)
+                    Text("Mint Watch", Modifier.weight(1f).padding(start = 9.dp), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= 33 && host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else testAlert()
+                    }) { Text("Test alert") }
                 }
-            }
-        }
-        item {
-            Panel(gutter) {
-                Text("Mint Watch & alerts", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                Text("Checks every minute here and periodically in the background.", color = Muted)
-                OutlinedButton(onClick = {
-                    if (Build.VERSION.SDK_INT >= 33 && host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else testAlert()
-                }) { Text("Test Alert Now") }
-                if (alerts.isEmpty()) Text("No alerts yet. Open a token audit to add one.", color = Muted)
+                Text(if (alerts.isEmpty()) "Open a token audit to set a price or liquidity alert."
+                    else "Checks every minute here and periodically in the background.",
+                    color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
         items(alerts) { alert ->
