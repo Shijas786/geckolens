@@ -61,12 +61,16 @@ class GeckoLensTest {
     @Test
     fun alertsDoNotTreatUnknownPricesAsZero() {
         val audit = parseAudit(JSONObject("""{
-            "mint":"$SOL_MINT","symbol":"SOL","name":"Solana","priceUsd":100,
+            "mint":"BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY","symbol":"BONK","name":"Bonk","priceUsd":100,
             "liquidityUsd":50,"safetyScore":74,"riskLevel":"CAUTION","riskFactors":[],
-            "authoritiesVerified":false,"ohlcv":[],"recentTrades":[]
+            "authoritiesVerified":false,"ohlcv":[],"recentTrades":[],
+            "identity":{"status":"DIFFERENT_MINT","stale":true,"matches":[{"mint":"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263","symbol":"BONK"}]}
         }"""))
-        val alert = PriceAlert(SOL_MINT, "SOL", 100.0, AlertMetric.PRICE_ABOVE)
+        val alert = PriceAlert(audit.mint, audit.symbol, 100.0, AlertMetric.PRICE_ABOVE)
         assertEquals(RiskLevel.CAUTION, audit.risk)
+        assertEquals("DIFFERENT_MINT", audit.identity)
+        assertTrue(audit.registryStale)
+        assertEquals("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", audit.matches.single().mint)
         assertFalse(matchesAlert(alert, audit.copy(stale = true)))
         assertNull(audit.topHolders)
         assertTrue(matchesAlert(alert, audit))

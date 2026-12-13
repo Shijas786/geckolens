@@ -79,6 +79,7 @@ private fun parsePool(json: JSONObject, mint: String? = null) = with(json) {
 
 internal fun parseAudit(json: JSONObject) = with(json) {
     val mint = getString("mint")
+    val identity = optJSONObject("identity")
     Audit(
         mint, getString("symbol"), getString("name"), number("priceUsd"), number("priceChange24h"),
         number("liquidityUsd"), getInt("safetyScore"), RiskLevel.valueOf(getString("riskLevel")),
@@ -91,7 +92,10 @@ internal fun parseAudit(json: JSONObject) = with(json) {
             Trade(getString("kind"), text("timestamp"), number("priceUsd"), number("volumeUsd"))
         },
         optJSONArray("topPools")?.optJSONObject(0)?.let { parsePool(it, mint) }, number("decimals")?.toInt(),
-        text("source") ?: "CoinGecko", text("checksSource") ?: "Solana RPC",
+        identity?.text("status"), identity?.optJSONArray("matches")?.objects {
+            MintMatch(getString("mint"), getString("symbol"))
+        }.orEmpty(), text("source") ?: "CoinGecko", text("checksSource") ?: "Solana RPC",
+        registryStale = identity?.optBoolean("stale") == true,
     )
 }
 

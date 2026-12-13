@@ -112,6 +112,29 @@ internal fun AuditScreen(
                 SelectionContainer {
                     Text(audit.mint, inset.padding(top = 7.dp), style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
+                val collision = audit.identity == "DIFFERENT_MINT"
+                val label = when (audit.identity) {
+                    "LISTED" -> "Mint matches CoinGecko’s Solana list"
+                    "DIFFERENT_MINT" -> "Same ticker, different mint"
+                    "UNLISTED" -> "Not on CoinGecko’s Solana list"
+                    else -> "Mint listing unavailable"
+                }
+                Column(inset.padding(top = 9.dp).fillMaxWidth().background(
+                    if (collision) CautionAmber.copy(alpha = .10f) else Elevated,
+                    RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    if (audit.stale) Text("Last known data · up to 10 minutes old", color = CautionAmber)
+                    if (audit.registryStale) Text("Cached token list · up to 24 hours old", color = CautionAmber)
+                    Text(label, style = MaterialTheme.typography.labelLarge,
+                        color = if (collision || audit.registryStale) CautionAmber else if (audit.identity == "LISTED") SolanaMint else Muted)
+                    if (collision) audit.matches.forEach { match ->
+                        SelectionContainer {
+                            Text(match.mint, Modifier.padding(top = 6.dp), color = Ink, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { model.openAudit(match.mint) }) {
+                            Text("Inspect listed ${match.symbol}  →")
+                        }
+                    }
+                }
                 SafetyGauge(audit)
                 Text("${audit.source} · ${audit.checksSource}\nChecks aren’t a guarantee of safety.", inset,
                     style = MaterialTheme.typography.bodySmall, color = Muted)
@@ -384,7 +407,7 @@ private fun SwapPanel(host: ComponentActivity, model: MainViewModel, wallet: Wal
                 if (wallet.address == null) TextButton(onClick = { model.connect(host) }, enabled = !wallet.isLoading) {
                     Text("Connect with Seeker")
                 }
-                if (!data.isEstimate && !audit.stale) {
+                if (!data.isEstimate && !audit.stale && !audit.registryStale && audit.identity != "DIFFERENT_MINT") {
                     OutlinedButton(onClick = {
                         val uri = android.net.Uri.parse("https://jup.ag/swap/SOL-${audit.mint}")
                         try {

@@ -22,14 +22,16 @@ data class Rwa(
 
 data class Candle(val timestamp: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
 data class Trade(val kind: String, val timestamp: String?, val price: Double?, val volume: Double?)
+data class MintMatch(val mint: String, val symbol: String)
 data class Audit(
     val mint: String, val symbol: String, val name: String, val price: Double?, val change: Double?,
     val liquidity: Double?, val score: Int, val risk: RiskLevel, val factors: List<String>,
     val mintAuthority: String?, val freezeAuthority: String?, val authoritiesVerified: Boolean,
     val topHolders: Double?, val candles: List<Candle>, val trades: List<Trade>,
     val topPool: Pool?, val decimals: Int?,
-    val source: String, val checksSource: String,
+    val identity: String?, val matches: List<MintMatch>, val source: String, val checksSource: String,
     val stale: Boolean = false,
+    val registryStale: Boolean = false,
 )
 data class Quote(
     val inputMint: String, val outputMint: String, val inAmount: String, val outAmount: String,
