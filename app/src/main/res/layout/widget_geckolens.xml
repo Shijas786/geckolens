@@ -29,12 +29,7 @@
         </LinearLayout>
         <FrameLayout android:layout_width="0dp" android:layout_weight=".43" android:layout_height="match_parent"
             android:importantForAccessibility="noHideDescendants">
-            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/pip_blink"/>
-            <ViewFlipper android:layout_width="match_parent" android:layout_height="match_parent"
-                android:autoStart="true" android:flipInterval="4120" android:inAnimation="@anim/eyes_open" android:outAnimation="@anim/eyes_close">
-                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/pip"/>
-                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/pip"/>
-            </ViewFlipper>
+            <include layout="@layout/widget_pip_motion"/>
         </FrameLayout>
     </LinearLayout>
 

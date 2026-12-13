@@ -12,6 +12,23 @@ const POOL = 'AGXrswVDRoUf62UX9voTXv6TCGw6fBUEwDpyUd9YdZfD'
 const SGT = '5mXbkqKz883aufhAsx3p5Z1NcvD2ppZbdTTznM6oUKLj'
 const GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
 const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+test('sweep aggregates raw amounts per mint and flags a namesake, not the listed Bonk', async t => {
+  const other = 'BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY'
+  const get = await serve(t, (url, options) => {
+    if (url.hostname === 'tokens.coingecko.com') return json({ tokens: [{ address: BONK, symbol: 'BONK' }] })
+    if (url.pathname.includes('/multi/')) return json({ data: [token(other, { symbol: 'Bonk' })] })
+    const [, { programId }] = JSON.parse(options.body).params
+    const account = (mint, amount, decimals = 5) => ({ account: { owner: programId, data: { parsed: { info: {
+      owner: POOL, mint, tokenAmount: { amount, decimals }, state: 'initialized',
+    } } } } })
+    return rpc(programId === TOKEN_2022 ? [account(other, '32'), account(SGT, '1', 0)] :
+      [account(BONK, '9007199254740992'), account(BONK, '3'), account(USDC, '0')])
+  })
+  const { body } = await get(ROUTE+'wallet/'+POOL+'/sweep')
+  assert.equal(body.total, 2)
+  assert.deepEqual(body.holdings.map(h => [h.mint, h.status, h.amount]),
+    [[other, 'DIFFERENT_MINT', '32'], [BONK, 'LISTED', '9007199254740995']])
+})
 const ATTRIBUTION = 'Powered by CoinGecko API'
 const ROUTE = '/api/solana/'
 

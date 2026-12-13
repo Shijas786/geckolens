@@ -213,6 +213,9 @@ internal fun AuditScreen(
             item(key = "receipt:${audit.mint}:${wallet.address}") {
                 MintReceiptPanel(host, model, wallet, audit.mint, inset)
             }
+            if (audit.mint != USDC_MINT && audit.decimals in 0..19) {
+                item(key = "exit:${audit.mint}:${wallet.address}") { ExitTest(model, audit, wallet.address, inset) }
+            }
             item { Box(inset) { Checklist(audit) } }
             item { Box(inset) { PriceChart(audit) } }
             item { Box(inset) { SwapPanel(host, model, wallet, audit) } }
@@ -281,6 +284,74 @@ internal fun AuditScreen(
         if (Build.VERSION.SDK_INT >= 33 && host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else show("Alert saved.")
+    }
+}
+
+@Composable
+private fun ExitTest(model: MainViewModel, audit: Audit, address: String?, inset: Modifier) {
+    val sweep by model.sweep.collectAsStateWithLifecycle()
+    val holding = (sweep as? Load.Ready)?.data?.takeIf { it.owner == address }?.holdings
+        ?.find { it.mint == audit.mint && it.decimals == audit.decimals }
+    val decimals = audit.decimals ?: return
+    var amount by rememberSaveable(holding) { mutableStateOf(holding?.units ?: "") }
+    val raw = runCatching {
+        amount.toBigDecimal().movePointRight(decimals).toBigIntegerExact().toString()
+    }.getOrNull()?.takeIf { (it.toULongOrNull() ?: 0uL) > 0uL }
+    var request by remember { mutableIntStateOf(0) }
+    var result by remember(amount) { mutableStateOf<Load<Quote>>(Load.Idle) }
+    LaunchedEffect(amount, request) {
+        if (request == 0 || raw == null) return@LaunchedEffect
+        result = Load.Loading
+        result = try {
+            Load.Ready(model.exitQuote(audit.mint, raw))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Load.Error("No quote available. Try a smaller amount or refresh.")
+        }
+    }
+    Panel(inset) {
+        Text("Exit test", style = MaterialTheme.typography.titleMedium)
+        Text("Would a sale route to USDC? Quote only. No order or signature.", color = Muted,
+            style = MaterialTheme.typography.bodySmall)
+        if (holding != null) {
+            Text("Last sweep: ${holding.units} ${holding.symbol}", color = SolanaMint)
+            if (holding.frozen) Text("Frozen balance included. A quote does not mean you can sell.", color = CautionAmber)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 50, 100).forEach { part ->
+                    val units = holding.amount.toBigInteger() * part.toBigInteger() / 100.toBigInteger()
+                    OutlinedButton(enabled = units.signum() > 0, onClick = {
+                        amount = units.toBigDecimal().movePointLeft(decimals).stripTrailingZeros().toPlainString()
+                        request++
+                    }) { Text("$part%") }
+                }
+            }
+        }
+        OutlinedTextField(amount, {
+            if (it.matches(Regex("[0-9]{0,20}(\\.[0-9]{0,19})?"))) {
+                amount = it
+                request = 0
+            }
+        }, label = { Text("Amount in ${audit.symbol}") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        OutlinedButton(enabled = raw != null && result != Load.Loading, onClick = { request++ }) {
+            Text(if (result == Load.Loading) "Checking…" else "Check exit quote")
+        }
+        when (val state = result) {
+            is Load.Ready -> {
+                val quote = state.data
+                val usdc = quote.outAmount.toBigDecimal().movePointLeft(6).stripTrailingZeros().toPlainString()
+                if (quote.isEstimate) {
+                    Text("No Jupiter route confirmed · CoinGecko spot value ≈ $usdc USDC", color = CautionAmber)
+                } else {
+                    Text("$usdc USDC", style = MaterialTheme.typography.titleLarge, color = GeckoLime)
+                    Text("Jupiter quote · ${quote.priceImpactPct?.let { "Impact ${percent(it * 100)}" } ?: "Impact unavailable"}")
+                }
+                Text("Snapshot only. A quote does not guarantee execution.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            is Load.Error -> Text(state.message, color = CautionAmber)
+            else -> Unit
+        }
     }
 }
 
@@ -389,16 +460,8 @@ private fun SafetyGauge(audit: Audit) {
                     style = MaterialTheme.typography.labelLarge)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                val reaction = remember(audit.mint) { Animatable(0f) }
-                LaunchedEffect(audit.mint) { reaction.animateTo(1f, tween(1050)) }
-                Pip(Modifier.size(132.dp).graphicsLayer {
-                    val wave = kotlin.math.sin(reaction.value * 4 * Math.PI).toFloat() * (1f - reaction.value)
-                    when (audit.risk) {
-                        RiskLevel.HIGH_RISK -> translationX = 14.dp.toPx() * wave
-                        RiskLevel.CAUTION -> rotationZ = wave * 20f
-                        RiskLevel.SAFE -> translationY = -24.dp.toPx() * kotlin.math.abs(wave)
-                    }
-                })
+                Pip(Modifier.size(132.dp), trigger = audit.mint,
+                    reaction = if (audit.risk == RiskLevel.SAFE) Pose.WAVE else Pose.ALERT)
                 Badge(audit.risk.label, color)
             }
         }
@@ -552,7 +615,7 @@ private fun SwapPanel(host: ComponentActivity, model: MainViewModel, wallet: Wal
             else {
                 Badge(if (data.isEstimate) "CoinGecko spot estimate · not executable" else "Live Jupiter quote", SolanaViolet)
                 Text(if (output == null) "${data.outAmount} base units" else "≈ $output ${audit.symbol}", fontWeight = FontWeight.Bold)
-                data.priceImpactPct?.let { Text("Price impact: ${percent(it)}", color = Muted) }
+                data.priceImpactPct?.let { Text("Price impact: ${percent(it * 100)}", color = Muted) }
                 Text("Signs an off-chain proof of the displayed quote. It does not execute or authorize a swap.", color = Muted)
                 SpringButton(onClick = { review = true }, enabled = wallet.address != null && !wallet.isLoading && !data.isEstimate) {
                     Text("Sign quote via Seeker/MWA")
@@ -621,22 +684,31 @@ private fun PayDialog(model: MainViewModel, address: String?, close: () -> Unit)
 
 @Composable
 private fun AlertDialogForm(audit: Audit, close: () -> Unit, onAdd: (PriceAlert) -> Unit) {
-    var metric by rememberSaveable { mutableStateOf(AlertMetric.PRICE_ABOVE) }
+    val watch = audit.watchAlert()
+    var metric by rememberSaveable { mutableStateOf(if (watch != null) AlertMetric.WATCH else AlertMetric.PRICE_ABOVE) }
     var value by rememberSaveable { mutableStateOf("") }
     val target = value.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
     AlertDialog(
         onDismissRequest = close, title = { Text("Set ${audit.symbol} alert") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                FilterChip(metric == AlertMetric.WATCH, { metric = AlertMetric.WATCH }, { Text("Mint Watch") }, enabled = watch != null)
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    AlertMetric.entries.forEach { FilterChip(metric == it, { metric = it }, { Text(it.label) }) }
+                    AlertMetric.entries.filterNot { it == AlertMetric.WATCH }.forEach { FilterChip(metric == it, { metric = it }, { Text(it.label) }) }
                 }
-                OutlinedTextField(value, { value = it }, label = { Text("Target (USD)") },
+                if (metric == AlertMetric.WATCH) {
+                    Text("Notify once if any of these change:", fontWeight = FontWeight.Bold)
+                    if (watch?.permissions != null) Text("• Mint or freeze authority")
+                    if (watch != null && watch.target > 0) Text("• Liquidity falls 20% from ${compact(watch.target)} on the same top pool and feed")
+                    Text("Pip also checks a roughly $10 Jupiter exit quote when triggered.", color = Muted)
+                } else OutlinedTextField(value, { value = it }, label = { Text("Target (USD)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 Text("Checked every minute in-app. Android schedules background checks about every 15 minutes and may delay them.", color = Muted)
             }
         }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
-        confirmButton = { Button(onClick = { target?.let { onAdd(PriceAlert(audit.mint, audit.symbol, it, metric)) } },
-            enabled = target != null) { Text("Save alert") } },
+        confirmButton = {
+            val alert = if (metric == AlertMetric.WATCH) watch else target?.let { PriceAlert(audit.mint, audit.symbol, it, metric) }
+            Button(onClick = { alert?.let(onAdd) }, enabled = alert != null) { Text("Save alert") }
+        },
     )
 }

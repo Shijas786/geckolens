@@ -34,8 +34,17 @@ class GeckoLensApi(
         val body = get("token/${encode(mint)}") { stale = true }
         return parseAudit(JSONObject(body)).also { require(it.mint == mint) }.copy(stale = stale)
     }
-    suspend fun quote(input: String, output: String, lamports: Long) =
-        JSONObject(get("quote?inputMint=${encode(input)}&outputMint=${encode(output)}&amount=$lamports")).run {
+    suspend fun sweep(address: String) = JSONObject(get("wallet/${encode(address)}/sweep")).run {
+        require(getString("owner") == address)
+        Sweep(address, getJSONArray("holdings").objects {
+            Holding(getString("mint"), getString("amount"), getInt("decimals"), getString("symbol"),
+                getString("status"), getBoolean("frozen"))
+        }, getInt("total"), optBoolean("stale"))
+    }
+    suspend fun quote(input: String, output: String, amount: String) =
+        JSONObject(get("quote?inputMint=${encode(input)}&outputMint=${encode(output)}&amount=${encode(amount)}")).run {
+            require(getString("inputMint") == input && getString("outputMint") == output &&
+                getString("inAmount") == amount && getString("outAmount").toULong() > 0uL)
             Quote(getString("inputMint"), getString("outputMint"), getString("inAmount"), getString("outAmount"),
                 getString("source"), getBoolean("isEstimate"), number("priceImpactPct"))
         }

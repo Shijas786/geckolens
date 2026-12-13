@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import com.geckolens.util.FeedbackEngine
-import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -101,14 +100,10 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Elevated) {
         val equipped = LocalHunterRank.current
         var preview by remember(progress.rank) { mutableStateOf(equipped) }
-        val hop = remember { Animatable(0f) }
-        val scope = rememberCoroutineScope()
+        var greetings by remember { mutableIntStateOf(0) }
         fun play() {
             FeedbackEngine.react(context, FeedbackEngine.Reaction.CHEER)
-            scope.launch {
-                hop.snapTo(1f)
-                hop.animateTo(0f, spring(dampingRatio = .36f, stiffness = 230f))
-            }
+            greetings++
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -121,13 +116,8 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
                         color = Ink, style = MaterialTheme.typography.bodySmall)
                 }
                 Crossfade(preview, animationSpec = tween(225), label = "Rank preview") { rank ->
-                    Pip(Modifier.size(110.dp).clickable(onClickLabel = "Play with Pip") { play() }
-                        .graphicsLayer {
-                            rotationZ = hop.value * -17f
-                            translationY = -hop.value * 20.dp.toPx()
-                            scaleX = 1f + hop.value * .12f
-                            scaleY = scaleX
-                        }, rank = rank)
+                    Pip(Modifier.size(110.dp).clickable(onClickLabel = "Play with Pip") { play() },
+                        rank = rank, reaction = Pose.WAVE, trigger = greetings)
                 }
             }
             HunterRank.entries.forEach { rank ->
@@ -141,7 +131,7 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
                         FeedbackEngine.react(context, FeedbackEngine.Reaction.CURIOUS)
                     }.padding(9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Pip(Modifier.size(41.dp), rank = rank)
+                    Pip(Modifier.size(41.dp), rank = rank, miniature = true)
                     Column(Modifier.weight(1f)) {
                         Text(rank.skinName(), color = color, style = MaterialTheme.typography.titleMedium)
                         Text(rank.label, color = Muted, style = MaterialTheme.typography.bodySmall)

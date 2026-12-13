@@ -59,7 +59,7 @@ class Stage:
         for x,y,z,r in curve(np.linspace(0,len(points)-1,n)):
             self.egg([x,y,z],max(r,.001),c,g)
 
-    def render(self,file,width):
+    def render(self,file,width,palettes=None):
         k=self.k
         z=self.z
         n=self.ns
@@ -79,16 +79,27 @@ class Stage:
         ao=np.exp(-gaussian_filter(occ/64,k*.02)*3.6)
         def dot(v):
             return np.clip((n*unit(np.array(v))).sum(-1),0,1)[:,:,None]
-        rgb=self.rgb
         diffuse=(.61+.53*dot([-.65,.91,.5]))*[1.,1.,.97]+dot([.8,-.2,.45])*[.11,.12,.22]
-        rgb=rgb*diffuse*ao[:,:,None]
         g=self.gloss[:,:,None]
-        rgb+=g*(dot([-.35,.45,.87])**(6+180*g**2)*.7+dot([.3,.6,.8])**48*.45)
-        rgb+=dot([-.86,.35,-.14])**2*[.35,.75,.95]+dot([.84,.55,-.2])**2*[1.25,.82,.4]
-        rgb+=dot([.64,-.74,-.14])**2*[.4,.22,.72]
-        rgba=np.concatenate([np.clip(rgb,0,1),mask[:,:,None]],-1)
-        im=Image.fromarray((rgba*255).astype('uint8')).resize((width,width),Image.Resampling.LANCZOS)
-        im.save(out/(file+'.png'),optimize=True)
+        shine=g*(dot([-.35,.45,.87])**(6+180*g**2)*.7+dot([.3,.6,.8])**48*.45)
+        shine=shine+dot([-.86,.35,-.14])**2*[.35,.75,.95]+dot([.84,.55,-.2])**2*[1.25,.82,.4]
+        shine+=dot([.64,-.74,-.14])**2*[.4,.22,.72]
+        def image(rgb):
+            color=rgb*diffuse*ao[:,:,None]+shine
+            rgba=np.concatenate([np.clip(color,0,1),mask[:,:,None]],-1)
+            return Image.fromarray((rgba*255).astype('uint8')).resize((width,width),Image.Resampling.LANCZOS)
+        if not palettes:
+            image(self.rgb).save(out/(file+'.png'),optimize=True)
+            return
+        def rgb(hex_color):
+            return np.array(ImageColor.getrgb('#'+hex_color),dtype='f')/255
+        regions=[np.all(self.rgb==rgb(c),axis=2) for c in (lime,green,leaf,belly,coral,red,gold)]
+        frames=[image(self.rgb)]
+        for colors in palettes:
+            for region,c in zip(regions,colors):
+                self.rgb[region]=rgb(c)
+            frames.append(image(self.rgb))
+        return frames
 
 lime='acfa35'
 green='70dc35'
@@ -99,30 +110,40 @@ coral='ff502b'
 red='d52d32'
 gold='ffac20'
 white='fffdef'
-def gecko(blink=False,turn=0):
-    s=Stage(960,6)
+def gecko(blink=False,turn=0,*,pitch=0,tilt=0,look=0,lift=0,breath=0,tail=0,wind=0,
+          wave=0,wrist=0,surprise=0,palettes=None):
+    s=Stage(540 if palettes else 960,6)
     E,T=s.egg,s.tube
     # Curled tail
-    T([(.32,-1.83,-.65,.57),(1.28,-2.02,-.6,.48),(2.14,-1.9,-.42,.39),
+    curl=rot(z=tail)
+    root=np.array((1.53,-1.98,-.6))
+    def swing(p): return root+curl@(p-root)
+    T([(.32,-1.83,-.65,.57),(1.28,-2.02,-.6,.48)]+[
+       (*swing((x,y,z)),r) for x,y,z,r in [(2.14,-1.9,-.42,.39),
        (2.49,-1.23,-.28,.32),(2.28,-.78,-.12,.24),(1.85,-.83,-.05,.19),
-       (1.78,-1.13,.04,.13),(2.02,-1.24,.12,.06)],green)
+       (1.78,-1.13,.04,.13),(2.02,-1.24,.12,.06)]],green)
     for x,y,z,r in [(2.49,-1.44,.022,.13),(2.38,-1.65,.04,.08),(2.23,-1.42,.04,.06)]:
-        E((x,y,z),r,leaf)
-    E((.1,-1.31,0),(1.13,1.23,1.1),green)
-    E((-.24,-1.35,.4),(.92,1.06,.83),belly)
+        E(swing((x,y,z)),r,leaf)
+    E((.1,-1.31,0),(1.13+.06*breath,1.23,1.1),green)
+    E((-.24,-1.35,.4),(.92+.05*breath,1.06+.06*breath,.83+.06*breath),belly)
     for sign in [-1,1]:
         E((sign*.87,-1.95,.03),(.53,.56,.76),green)
         E((sign*.86-.16,-2.37,.59),(.55,.31,.71),lime)
         for i in range(3):
             E((sign*.87-.5+i*.27,-2.43,1.11-.085*abs(i-1)),(.17,.2,.25),lime)
     # Scarf and two trailing ribbons
-    T([(.65,-.56,-.15,.29),(1.27,-.29,-.44,.24),(1.72,.06,-.53,.2),(2.33,.16,-.59,.13),(2.56,.47,-.74,.02)],coral)
-    T([(.93,-.53,-.3,.23),(1.5,-.33,-.59,.19),(2.23,-.38,-.68,.1),(2.42,-.22,-.74,.01)],red)
+    T([(.65,-.56,-.15,.29),(1.27,-.29,-.44,.24),(1.72,.06+.13*wind,-.53,.2),(2.33,.16+.22*wind,-.59,.13),(2.56,.47+.42*wind,-.74,.02)],coral)
+    T([(.93,-.53,-.3,.23),(1.5,-.33,-.59,.19),(2.23,-.38+.09*wind,-.68,.1),(2.42,-.22+.15*wind,-.74,.01)],red)
     for sign in [-1,1]:
-        T([(sign*.84,-.93,.26,.34),(sign*1.05-.08,-1.38,.76,.31),
-           (sign*.82-.25,-1.62,1.12,.27)],green)
+        w=wave if sign<0 else 0
+        elbow=np.array((sign*1.05-.08+sign*.045*breath-.55*w,-1.38+.08*breath+.34*w,.76+.49*w))
+        forearm=rot(z=-124*w+wrist*w)
+        hand=elbow+forearm@np.array((-.23*sign-.17,-.24,.36))
+        T([(sign*.84,-.93,.26,.34),(*elbow,.31),(*hand,.27)],green)
         for i in [-1,0,1]:
-            E((sign*.82-.28+.16*i,-1.73+.05*abs(i),1.26-.04*abs(i)),(.105,.17,.13),lime)
+            finger=hand+forearm@np.array((-.03+.16*i,-.11+.05*abs(i)-.12*w,.14-.04*abs(i)))
+            E(finger,(.105,.17,.13),lime,r=forearm)
+    s.pose((0,.06*breath,0))
     E((.05,-.67,.1),(1.25,.45,1.21),red,r=rot(z=7))
     E((0,-.52,.12),(1.33,.46,1.26),coral,r=rot(z=3))
     E((.99,-.65,.84),(.32,.3,.34),coral)
@@ -130,7 +151,7 @@ def gecko(blink=False,turn=0):
     E((.73,-.61,1.27),(.145,.145,.04),ink)
     E((.73,-.61,1.31),(.08,.08,.025),lime)
     # Head in a local frame, eyes track left.
-    s.pose((-.24,.89,.18),rot(-4,-23+turn,5))
+    s.pose((-.24,.89+.08*breath,.18),rot(-4+pitch,-23+turn,5+tilt))
     E((0,.14,0),(1.98,1.48,1.5),lime)
     E((0,-.51,.7),(1.76,.86,1.18),belly)
     E((0,-.27,.71),(1.87,.87,1.23),lime)
@@ -140,10 +161,11 @@ def gecko(blink=False,turn=0):
         E((x,.48,1.1),(.77,.84,.5),green)
         if not blink:
             E((x,.46,1.17),(.702,.755,.52),white)
-            E((x-.08,.47,1.47),(.524,.62,.32),'205456',.45)
-            E((x-.11,.51,1.55),(.475,.555,.295),'120f25',.5)
-            E((x-.26,.76,1.819),(.14,.14,.035),'ffffff')
-            E((x+.08,.38,1.84),(.06,.06,.03),'e1ffff')
+            pupil=x+look
+            E((pupil-.08,.47+lift,1.47),(.524,.62,.32),'205456',.45)
+            E((pupil-.11,.51+lift,1.55),(.475,.555,.295),'120f25',.5)
+            E((pupil-.26,.76+lift,1.819),(.14,.14,.035),'ffffff')
+            E((pupil+.08,.38+lift,1.84),(.06,.06,.03),'e1ffff')
         else:
             E((x,.48,1.17),(.695,.755,.53),lime)
             T([(x-.45,.37,1.57,.047),(x,.54,1.71,.067),(x+.45,.37,1.57,.047)],ink)
@@ -152,8 +174,9 @@ def gecko(blink=False,turn=0):
         if side < 0: continue
         for a,b,c,d in [(1.62,-.18,1.34,.101),(1.76,-.3,1.17,.078),(1.63,-.45,1.27,.06)]:
             E((side*a,b,c),d,leaf)
-    T([(-.88,-.58,1.728,.048),(-.55,-.7,1.81,.051),(0,-.775,1.83,.053),
-       (.51,-.69,1.81,.051),(.9,-.54,1.726,.056)],'472536')
+    T([(x*(1-.89*surprise),y-.22*surprise*abs(x),z+.09*surprise*abs(x),r+.1*surprise)
+       for x,y,z,r in [(-.88,-.58,1.728,.048),(-.55,-.7,1.81,.051),(0,-.775,1.83,.053),
+       (.51,-.69,1.81,.051),(.9,-.54,1.726,.056)]],'472536')
     # Brass monocle
     E((1.81,.49,.65),(.26,.22,.56),ink)
     T([(1.07+.82*np.cos(t),.48+.86*np.sin(t),1.51-.14*np.sin(t),.098) for t in np.linspace(0,2*np.pi,34)],'ac5421',.58)
@@ -161,7 +184,7 @@ def gecko(blink=False,turn=0):
     E((1.9,.48,1.56),(.17,.19,.15),gold,.4)
     E((1.9,.48,1.7),(.082,.085,.04),ink)
     E((1.9,.48,1.74),(.049,.049,.024),'73ffef')
-    s.render('pip_blink' if blink else 'pip',480)
+    return s.render('pip_blink' if blink else 'pip',320 if palettes else 480,palettes)
 
 if __name__=='__main__':
     gecko()

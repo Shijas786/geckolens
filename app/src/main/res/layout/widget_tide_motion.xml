@@ -1,0 +1,44 @@
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:importantForAccessibility="noHideDescendants" android:autoStart="true" android:flipInterval="150">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_00"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_03"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_06"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_09"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_12"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_15"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_18"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_21"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_24"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_27"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_30"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_33"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_36"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_39"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_42"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_45"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_48"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_51"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_54"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_57"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_60"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_63"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_66"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_69"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_72"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_75"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_78"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_81"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_84"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_idle_87"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_00"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_03"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_06"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_09"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_12"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_15"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_18"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_21"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_24"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_tide_wave_27"/>
+</ViewFlipper>

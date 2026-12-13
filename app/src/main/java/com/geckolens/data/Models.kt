@@ -1,6 +1,7 @@
 package com.geckolens.data
 
 const val SOL_MINT = "So11111111111111111111111111111111111111112"
+const val USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 const val ATTRIBUTION = "Powered by CoinGecko API"
 
 enum class RiskLevel(val label: String) {
@@ -43,8 +44,38 @@ data class Quote(
 )
 data class FiatRates(val solana: Map<String, Double>, val usdc: Map<String, Double>)
 data class SeekerStatus(val solBalance: Double, val hasSgt: Boolean, val hasSkr: Boolean, val skrBalance: Double, val tier: String)
-data class PriceAlert(val mint: String, val symbol: String, val target: Double, val metric: AlertMetric, val triggered: Boolean = false)
-enum class AlertMetric(val label: String) { PRICE_ABOVE("Price ≥"), LIQUIDITY_BELOW("Liquidity ≤") }
+data class Holding(val mint: String, val amount: String, val decimals: Int, val symbol: String,
+                   val status: String, val frozen: Boolean) {
+    val units get() = amount.toBigDecimal().movePointLeft(decimals).stripTrailingZeros().toPlainString()
+}
+data class Sweep(val owner: String, val holdings: List<Holding>, val total: Int, val stale: Boolean)
+data class PriceAlert(
+    val mint: String, val symbol: String, val target: Double, val metric: AlertMetric, val triggered: Boolean = false,
+    val permissions: String? = null, val pool: String? = null, val source: String? = null,
+)
+enum class AlertMetric(val label: String) { PRICE_ABOVE("Price ≥"), LIQUIDITY_BELOW("Liquidity ≤"), WATCH("Mint Watch") }
+
+val Audit.permissions get() = if (authoritiesVerified) "${mintAuthority ?: "-"}:${freezeAuthority ?: "-"}" else null
+
+fun Audit.watchAlert(): PriceAlert? {
+    if (stale) return null
+    val baseline = liquidity?.takeIf { it > 0 && topPool != null } ?: 0.0
+    if (baseline == 0.0 && permissions == null) return null
+    return PriceAlert(mint, symbol, baseline, AlertMetric.WATCH, permissions = permissions,
+        pool = topPool?.address, source = source)
+}
+
+fun PriceAlert.changes(audit: Audit) = buildList {
+    if (mint != audit.mint || audit.stale || metric != AlertMetric.WATCH) return@buildList
+    if (permissions != null && audit.permissions != null) {
+        if (permissions.substringBefore(':') != audit.permissions?.substringBefore(':')) add("Mint authority changed")
+        if (permissions.substringAfter(':') != audit.permissions?.substringAfter(':')) add("Freeze authority changed")
+    }
+    if (target > 0 && pool != null && pool == audit.topPool?.address && source == audit.source &&
+        audit.liquidity != null && audit.liquidity <= target * .8) {
+        add("Liquidity down ${((1 - audit.liquidity / target) * 100).toInt().coerceAtLeast(20)}%")
+    }
+}
 
 sealed interface Load<out T> {
     data object Idle : Load<Nothing>

@@ -23,13 +23,19 @@ When someone in a group chat asks “which Bonk?”, open the intended audit and
 
 The link contains a Base64URL-encoded UTF-8 message and Ed25519 signature after `#`. The browser checks the signed bytes against the public wallet in the message using Web Crypto. The fragment isn't sent to the HTTP server, but anyone with the link can read it. This proves who signed the address, not the signer's identity, the timestamp, market data, token safety or a transaction. Use a current browser with Ed25519 support.
 
+## From a ticker to a position
+
+- **Wallet → Sweep my wallet** reads SPL and Token-2022 accounts, adds balances by mint using integer base units, and checks up to 30 positive-balance mints with nonzero decimals against CoinGecko. Ticker conflicts come first. Unknown metadata is not a match. This is not a complete portfolio valuation.
+- **Exit test** asks Jupiter what a selected amount would return in USDC. Enter a hypothetical amount on an audit, or choose 10%, 50% or 100% of the balance from your last sweep. Any fallback spot estimate is labeled, not a route. No order is placed; a quote cannot guarantee a sale or account transferability.
+- **Set alert → Mint Watch** saves verified mint and freeze authorities and/or a top-pool liquidity baseline locally. On fresh checks it flags a permission change or a 20% drop on the same pool and feed. Pip then requests a roughly $10 exit quote where possible and sends a single notification. Re-arm to reset the baseline. Checks are periodic, not real-time. A new top pool isn't compared against a different pool.
+
 ## Home screen
 
-- **Pip** shows one mint’s price, 24h move and score. The bell opens the alert editor. Blink animation depends on launcher support.
+- **Pip** shows one mint’s price, 24h move and score. The bell opens the alert editor. Pip and Tide cycle through poses on supported launchers.
 - **Tide** is a compact price tile for a second mint. Copies of a design follow the same selection.
 - **Watchlist** keeps the three most recently pinned mints on Radar and on your launcher. Different mints with the same ticker get separate rows. Tap a row to audit it, **Scan** to open Lens, or the refresh arrow to request fresh prices. Remove rows from Radar. Android schedules background widget updates about every 30 minutes, not in real time.
 
-Tap Pip on Radar to preview colors, equip an unlocked variant or follow your rank automatically. The short voice reactions are bundled offline; disable them under **Wallet → Pip’s voice**.
+Tap Pip on Radar to preview colors, equip an unlocked variant or follow your rank automatically. On Android 9+ the model turns, looks around, waves and reacts to audits using pre-rendered poses. Android 8 uses blink frames. The short voice reactions are bundled offline; disable them under **Wallet → Pip’s voice**.
 
 ## Screenshots
 

@@ -13,6 +13,7 @@ const DEX = 'https://api.dexscreener.com'
 const RUGCHECK = 'https://api.rugcheck.xyz/v1/tokens/'
 const TOKEN_LIST = 'https://tokens.coingecko.com/solana/all.json'
 const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 const SGT_GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
 const SKR = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
@@ -249,15 +250,19 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
 
   const onchain = (path, query) => coinGecko(path, query, true)
 
-  async function lookupMint(mint, symbol) {
-    const { data, state } = await registry('solana', async () => {
+  function tokenList() {
+    return registry('solana', async () => {
       const { tokens } = await request(TOKEN_LIST, '')
       if (!tokens?.length) throw new ApiError(503, 'Token list unavailable.')
       return tokens.filter(t => typeof t.symbol === 'string' && isAddress(t.address))
     }, true)
+  }
+
+  async function lookupMint(mint, symbol, list) {
+    const { data, state } = list ?? await tokenList()
     const normalize = s => s.normalize('NFKC').trim().toUpperCase()
     const exact = data.find(t => t.address === mint)
-    const others = data.filter(t => normalize(t.symbol) === normalize(symbol) && t.address !== mint)
+    const others = !symbol ? [] : data.filter(t => normalize(t.symbol) === normalize(symbol) && t.address !== mint)
     return {
       status: exact ? 'LISTED' : others.length ? 'DIFFERENT_MINT' : 'UNLISTED',
       matches: (exact ? [exact] : others.slice(0, 3)).map(t => ({ mint: t.address, name: t.name, symbol: t.symbol })),
@@ -456,6 +461,59 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
     }
     return { solana: rates.solana, 'usd-coin': rates['usd-coin'], attribution: ATTRIBUTION }
   }])
+
+  get('wallet/:address/sweep', req => {
+    const owner = requireAddress(req.params.address, 'wallet address')
+    return ['sweep:' + owner, async () => {
+      const programs = [TOKEN_PROGRAM, TOKEN_2022]
+      const accounts = await Promise.all(programs.map(programId =>
+        rpc('getTokenAccountsByOwner', [owner, { programId }, { encoding: 'jsonParsed' }])))
+      const balances = new Map()
+      for (const [index, rows] of accounts.entries()) {
+        if (!Array.isArray(rows)) throw new ApiError(503, 'Incomplete token accounts.')
+        for (const { account } of rows) {
+          const info = account?.data?.parsed?.info
+          const amount = bigIntOrNull(info?.tokenAmount?.amount)
+          const decimals = info?.tokenAmount?.decimals
+          if (account?.owner !== programs[index] || info?.owner !== owner || !isAddress(info?.mint) ||
+              amount === null || !Number.isInteger(decimals) || decimals < 0 || decimals > 255) {
+            throw new ApiError(503, 'Unable to verify token account.')
+          }
+          if (!amount || !decimals) continue
+          const old = balances.get(info.mint)
+          const total = (old?.amount ?? 0n) + amount
+          if (total > U64_MAX || (old && old.decimals !== decimals)) throw new ApiError(503, 'Invalid token balance.')
+          balances.set(info.mint, { amount: total, decimals, frozen: old?.frozen === true || info.state === 'frozen' })
+        }
+      }
+      if (!balances.size) return { owner, total: 0, holdings: [] }
+      const mints = [...balances.keys()].slice(0, 30)
+      const [list, prices] = await Promise.all([
+        tokenList(), optionally(onchain('/networks/solana/tokens/multi/' + mints.join(','))),
+      ])
+      const markets = new Map((prices?.data ?? []).map(({ attributes: a }) => [a.address, a]))
+      const unknown = mints.filter(mint => !markets.has(mint) && !list.data.some(t => t.address === mint))
+      if (unknown.length) {
+        const pairs = await optionally(request(DEX, '/tokens/v1/solana/' + unknown.join(',')))
+        for (const pair of Array.isArray(pairs) ? pairs : []) {
+          const { address, symbol } = pair.baseToken ?? {}
+          if (unknown.includes(address) && !markets.has(address)) markets.set(address, { symbol })
+        }
+      }
+      const holdings = await Promise.all(mints.map(async mint => {
+        const { amount, decimals, frozen } = balances.get(mint)
+        const symbol = markets.get(mint)?.symbol
+        const ticker = typeof symbol === 'string' ? symbol.trim() : ''
+        const identity = await lookupMint(mint, ticker, list)
+        const listed = identity.status === 'LISTED'
+        return { mint, amount: amount.toString(), decimals, frozen,
+          symbol: listed ? identity.matches[0].symbol : ticker.slice(0, 20) || 'Unknown',
+          status: listed || ticker ? identity.status : 'UNKNOWN' }
+      }))
+      holdings.sort((a,b) => Number(b.status === 'DIFFERENT_MINT') - Number(a.status === 'DIFFERENT_MINT'))
+      return { owner, total: balances.size, holdings, stale: list.state === 'STALE', attribution: ATTRIBUTION }
+    }]
+  }, { allowStale: false })
 
   get('wallet/:address/seeker', req => {
     const owner = requireAddress(req.params.address, 'wallet address')

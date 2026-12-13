@@ -60,6 +60,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _quote = MutableStateFlow<Load<Quote>>(Load.Idle)
     private val _fiat = MutableStateFlow<Load<FiatRates>>(Load.Idle)
     private val _seeker = MutableStateFlow<Load<SeekerStatus>>(Load.Idle)
+    private val _sweep = MutableStateFlow<Load<Sweep>>(Load.Idle)
+    val sweep = _sweep.asStateFlow()
+    private var sweepJob: Job? = null
     private val watch = AlertStore(application)
     private val hunterPrefs = application.getSharedPreferences("geckolens_hunter", Application.MODE_PRIVATE)
     private val _hunter = MutableStateFlow(HunterProgress(
@@ -91,6 +94,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         seekerConnect.authorization
             .onEach { authorization ->
                 val address = authorization?.accounts?.firstOrNull()?.address
+                if (_uiState.value.address != address) {
+                    sweepJob?.cancel()
+                    _sweep.value = Load.Idle
+                }
                 _uiState.update { it.copy(address = address) }
                 refreshSeeker(address)
             }
@@ -166,8 +173,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getQuote(mint: String, lamports: Long) {
         quoteJob?.cancel()
-        quoteJob = load(_quote) { api.quote(SOL_MINT, mint, lamports) }
+        quoteJob = load(_quote) { api.quote(SOL_MINT, mint, lamports.toString()) }
     }
+
+    fun sweepWallet() {
+        val address = _uiState.value.address ?: return
+        sweepJob?.cancel()
+        sweepJob = load(_sweep) { api.sweep(address) }
+    }
+
+    suspend fun exitQuote(mint: String, raw: String) = api.quote(mint, USDC_MINT, raw)
 
     fun refreshSeeker(address: String? = _uiState.value.address) {
         seekerJob?.cancel()
@@ -185,7 +200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun removeAlert(alert: PriceAlert) = updateAlerts { alerts -> alerts.filterNot { it.sameThreshold(alert) } }
 
     private fun PriceAlert.sameThreshold(other: PriceAlert) =
-        mint == other.mint && metric == other.metric && target == other.target
+        mint == other.mint && metric == other.metric && (metric == AlertMetric.WATCH || target == other.target)
 
     private fun earn(reward: HunterReward) {
         val progress = _hunter.value.earn(reward)
@@ -258,7 +273,8 @@ internal fun extractWalletSignature(message: ByteArray, signed: ByteArray): Byte
     return signed.copyOfRange(message.size, signed.size)
 }
 
-internal fun matchesAlert(alert: PriceAlert, audit: Audit): Boolean = !audit.stale && when (alert.metric) {
+internal fun matchesAlert(alert: PriceAlert, audit: Audit): Boolean = alert.mint == audit.mint && !audit.stale && when (alert.metric) {
+    AlertMetric.WATCH -> alert.changes(audit).isNotEmpty()
     AlertMetric.PRICE_ABOVE -> audit.price?.let { it >= alert.target } == true
     AlertMetric.LIQUIDITY_BELOW -> audit.liquidity?.let { it <= alert.target } == true
 }

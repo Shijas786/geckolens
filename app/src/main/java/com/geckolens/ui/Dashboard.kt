@@ -482,6 +482,7 @@ private fun RwaScreen(modifier: Modifier, state: Load<List<Rwa>>, retry: () -> U
 @Composable
 private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: MainViewModel, wallet: WalletUiState, show: (String) -> Unit) {
     val seeker by model.seeker.collectAsStateWithLifecycle()
+    val sweep by model.sweep.collectAsStateWithLifecycle()
     val alerts by model.alerts.collectAsStateWithLifecycle()
     fun testAlert() {
         if (AlertNotifier.post(host, 8787, "GeckoLens test alert", "Your GeckoLens price and liquidity alerts are ready.")) {
@@ -524,6 +525,45 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
                 wallet.message?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
             }
         }
+        if (wallet.address != null) {
+            val result = (sweep as? Load.Ready)?.data?.takeIf { it.owner == wallet.address }
+            item {
+                Panel(gutter) {
+                    Text("Wallet sweep", style = MaterialTheme.typography.titleLarge)
+                    Text("Check up to 30 SPL and Token-2022 mints with positive balances and nonzero decimals. Read only.",
+                        color = Muted, style = MaterialTheme.typography.bodySmall)
+                    if (result != null) {
+                        val collisions = result.holdings.count { it.status == "DIFFERENT_MINT" }
+                        Text("${result.holdings.size} of ${result.total} checked · $collisions ticker conflicts",
+                            color = if (collisions > 0) CautionAmber else Ink)
+                        if (result.stale) Text("Last known token list", color = CautionAmber)
+                        Text("Tap a mint to audit or test an exit. $ATTRIBUTION", color = Muted,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (sweep is Load.Error) Text((sweep as Load.Error).message, color = CautionAmber)
+                    OutlinedButton(onClick = model::sweepWallet, enabled = sweep != Load.Loading) {
+                        Text(if (sweep == Load.Loading) "Checking mints…" else "Sweep my wallet")
+                    }
+                }
+            }
+            items(result?.holdings.orEmpty(), key = { it.mint }) { token ->
+                Panel(gutter, onClick = { model.openAudit(token.mint) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${token.units} ${token.symbol}", fontWeight = FontWeight.Bold)
+                            Text("${token.mint.take(6)}…${token.mint.takeLast(6)}", color = Muted)
+                        }
+                        when (token.status) {
+                            "LISTED" -> Badge("Listed mint", SolanaMint)
+                            "DIFFERENT_MINT" -> Badge("Different mint", CautionAmber)
+                            "UNLISTED" -> Badge("Not listed", Muted)
+                            else -> Badge("Unknown", Muted)
+                        }
+                    }
+                    if (token.frozen) Text("Includes a frozen account", color = CautionAmber)
+                }
+            }
+        }
         item {
             var voice by remember { mutableStateOf(FeedbackEngine.voiceEnabled(host)) }
             Panel(gutter) {
@@ -543,7 +583,7 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
         }
         item {
             Panel(gutter) {
-                Text("Price Alerts", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                Text("Mint Watch & alerts", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                 Text("Checks every minute here and periodically in the background.", color = Muted)
                 OutlinedButton(onClick = {
                     if (Build.VERSION.SDK_INT >= 33 && host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -558,7 +598,8 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(alert.symbol, fontWeight = FontWeight.Bold)
-                        Text("${alert.metric.label} ${price(alert.target)}", color = Muted)
+                        Text("${alert.mint.take(5)}…${alert.mint.takeLast(5)}", color = Muted)
+                        Text(if (alert.metric == AlertMetric.WATCH) "Mint Watch" else "${alert.metric.label} ${price(alert.target)}", color = Muted)
                     }
                     Badge(if (alert.triggered) "Triggered" else "Watching", if (alert.triggered) CautionAmber else SolanaMint)
                     IconButton(onClick = { model.removeAlert(alert) }) { Icon(Icons.Outlined.Close, "Remove alert") }

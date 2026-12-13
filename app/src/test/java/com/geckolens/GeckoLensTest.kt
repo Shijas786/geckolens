@@ -80,6 +80,17 @@ class GeckoLensTest {
         assertEquals(RiskLevel.CAUTION, audit.risk)
         assertEquals("DIFFERENT_MINT", audit.identity)
         assertTrue(audit.registryStale)
+        val verified = audit.copy(topPool = pools("""[{"poolAddress":"pool","mint":"$SOL_MINT"}]""").single(),
+            authoritiesVerified = true, freezeAuthority = SOL_MINT)
+        val watch = verified.watchAlert()!!
+        assertFalse(matchesAlert(watch, verified))
+        assertFalse(matchesAlert(watch, verified.copy(liquidity = null, authoritiesVerified = false)))
+        assertFalse(matchesAlert(watch, verified.copy(liquidity = 39.0, source = "Other feed")))
+        assertFalse(matchesAlert(watch, verified.copy(liquidity = 39.0, topPool = null)))
+        assertFalse(matchesAlert(watch, verified.copy(liquidity = 39.0, stale = true)))
+        assertTrue(matchesAlert(watch, verified.copy(liquidity = 40.0)))
+        assertEquals(listOf("Freeze authority changed"), watch.changes(verified.copy(freezeAuthority = null)))
+        assertNull(verified.copy(stale = true).watchAlert())
         assertEquals("DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", audit.matches.single().mint)
         assertFalse(matchesAlert(alert, audit.copy(stale = true)))
         assertNull(audit.topHolders)
