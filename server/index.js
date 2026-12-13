@@ -264,10 +264,13 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
     const { data, state } = list ?? await tokenList()
     const normalize = s => s.normalize('NFKC').trim().toUpperCase()
     const exact = data.find(t => t.address === mint)
-    const others = !symbol ? [] : data.filter(t => normalize(t.symbol) === normalize(symbol) && t.address !== mint)
+    const ticker = normalize(exact?.symbol || symbol || '')
+    const others = ticker ? data.filter(t => t.address !== mint && normalize(t.symbol) === ticker) : []
+    const matches = others.slice(0, 3)
+    if (exact) matches.unshift(exact)
     return {
       status: exact ? 'LISTED' : others.length ? 'DIFFERENT_MINT' : 'UNLISTED',
-      matches: (exact ? [exact] : others.slice(0, 3)).map(t => ({ mint: t.address, name: t.name, symbol: t.symbol })),
+      matches: matches.map(t => ({ mint: t.address, name: t.name, symbol: t.symbol })),
       stale: state === 'STALE',
     }
   }
@@ -309,6 +312,26 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
   const verifier = '/node_modules/@noble/ed25519/index.js'
   app.get(verifier, (_, res) => res.sendFile(fileURLToPath(new URL('.' + verifier, import.meta.url))))
   app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
+
+  get('mint-profile/:mint', req => {
+    const mint = requireAddress(req.params.mint, 'mint')
+    return ['mint-profile:' + mint, async () => {
+      const response = await onchain(`/networks/solana/tokens/${mint}/info`)
+      const info = response?.data?.attributes
+      if (info?.address !== mint) throw new ApiError(503, 'Mint profile unavailable.')
+      const holders = info.holders
+      const site = Array.isArray(info.websites) ? info.websites[0] : null
+      const url = typeof site === 'string' && URL.canParse(site) ? new URL(site) : null
+      const count = numberOrNull(holders?.count)
+      const share = numberOrNull(holders?.distribution_percentage?.top_10)
+      return {
+        mint, attribution: ATTRIBUTION,
+        domain: url?.protocol === 'https:' ? url.hostname.replace(/^www\./, '') : null,
+        holders: Number.isSafeInteger(count) && count >= 0 ? count : null,
+        top10Pct: share !== null && share >= 0 && share <= 100 ? share : null,
+      }
+    }]
+  }, { allowStale: false })
 
   for (const [route, resource] of [['trending', 'trending_pools'], ['new-pools', 'new_pools']]) {
     get(route, () => [route, async () =>
@@ -466,6 +489,17 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
     return { solana: rates.solana, 'usd-coin': rates['usd-coin'], attribution: ATTRIBUTION }
   }])
 
+  get('wallet-prices', () => ['wallet-prices', async () => {
+    const rates = await coinGecko('/simple/price', {
+      ids: 'solana,seeker', vs_currencies: 'usd', include_24hr_change: 'true',
+    })
+    const market = id => {
+      const price = numberOrNull(rates[id]?.usd)
+      return price > 0 ? { price, change: numberOrNull(rates[id].usd_24h_change) } : null
+    }
+    return { sol: market('solana'), skr: market('seeker'), attribution: ATTRIBUTION }
+  }], { allowStale: false })
+
   get('wallet/:address/sweep', req => {
     const owner = requireAddress(req.params.address, 'wallet address')
     return ['sweep:' + owner, async () => {
@@ -506,11 +540,15 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
       }
       const holdings = await Promise.all(mints.map(async mint => {
         const { amount, decimals, frozen } = balances.get(mint)
-        const symbol = markets.get(mint)?.symbol
+        const market = markets.get(mint)
+        const symbol = market?.symbol
         const ticker = typeof symbol === 'string' ? symbol.trim() : ''
         const identity = await lookupMint(mint, ticker, list)
         const listed = identity.status === 'LISTED'
+        const price = numberOrNull(market?.price_usd)
         return { mint, amount: amount.toString(), decimals, frozen,
+          priceUsd: listed && price > 0 ? price : null,
+          imageUrl: market?.image_url ?? null,
           symbol: listed ? identity.matches[0].symbol : ticker.slice(0, 20) || 'Unknown',
           status: listed || ticker ? identity.status : 'UNKNOWN' }
       }))

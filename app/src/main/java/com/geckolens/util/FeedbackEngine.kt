@@ -29,11 +29,7 @@ object FeedbackEngine {
     private var samples = emptyMap<Reaction, Int>()
     private var stream = 0
     private fun preferences(context: Context) = context.getSharedPreferences("pip", Context.MODE_PRIVATE)
-    fun voiceEnabled(context: Context) = preferences(context).getBoolean("voice", true)
-    fun enableVoice(context: Context, enabled: Boolean) {
-        preferences(context).edit().putBoolean("voice", enabled).apply()
-        if (enabled) react(context, Reaction.CURIOUS) else silence()
-    }
+    private fun voiceEnabled(context: Context) = preferences(context).getBoolean("voice", true)
 
     fun start(context: Context) {
         val audio = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(

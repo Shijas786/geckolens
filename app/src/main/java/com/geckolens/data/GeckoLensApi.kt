@@ -1,6 +1,7 @@
 package com.geckolens.data
 
 import com.geckolens.BuildConfig
+import com.geckolens.util.parseMint
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -17,6 +18,7 @@ class GeckoLensApi(
 ) {
     suspend fun health() = JSONObject(get("/health")).getBoolean("ok")
     suspend fun trending() = feed("trending")
+    suspend fun mintProfile(mint: String) = parseMintProfile(JSONObject(get("mint-profile/${encode(mint)}")), mint)
     suspend fun newPools() = feed("new-pools")
     suspend fun search(query: String) = feed("search?q=${encode(query)}")
     private suspend fun feed(path: String): List<Pool> {
@@ -38,7 +40,7 @@ class GeckoLensApi(
         require(getString("owner") == address)
         Sweep(address, getJSONArray("holdings").objects {
             Holding(getString("mint"), getString("amount"), getInt("decimals"), getString("symbol"),
-                getString("status"), getBoolean("frozen"))
+                getString("status"), getBoolean("frozen"), number("priceUsd")?.takeIf { it > 0 }, logoUrl())
         }, getInt("total"), optBoolean("stale"))
     }
     suspend fun quote(input: String, output: String, amount: String) =
@@ -50,6 +52,12 @@ class GeckoLensApi(
         }
     suspend fun fiatRates() = JSONObject(get("fiat-rates")).run {
         FiatRates(getJSONObject("solana").currencies(), getJSONObject("usd-coin").currencies())
+    }
+    suspend fun walletPrices() = JSONObject(get("wallet-prices")).run {
+        fun market(key: String) = optJSONObject(key)?.run {
+            number("price")?.takeIf { it > 0 }?.let { WalletMarket(it, number("change")) }
+        }
+        WalletPrices(market("sol"), market("skr"))
     }
     suspend fun seeker(address: String) = JSONObject(get("wallet/${encode(address)}/seeker")).run {
         SeekerStatus(getDouble("solBalance"), getBoolean("hasSeekerGenesisToken"),
@@ -84,6 +92,12 @@ class GeckoLensApi(
 
 internal fun pools(json: String) = JSONArray(json).objects { parsePool(this) }
 
+internal fun parseMintProfile(json: JSONObject, expected: String): MintProfile = with(json) {
+    require(getString("mint") == expected)
+    MintProfile(number("holders")?.takeIf { it >= 0 && it % 1 == 0.0 }?.toLong(),
+        number("top10Pct")?.takeIf { it in 0.0..100.0 }, text("domain"))
+}
+
 private fun parsePool(json: JSONObject, mint: String? = null) = with(json) {
     Pool(getString("poolAddress"), mint ?: text("mint").orEmpty(), text("symbol") ?: "Unknown", text("name") ?: "Unknown pool",
         number("priceUsd"), number("priceChange24h"), number("liquidityUsd"), number("volume24h"),
@@ -117,8 +131,8 @@ internal fun parseAudit(json: JSONObject) = with(json) {
         },
         optJSONArray("topPools")?.optJSONObject(0)?.let { parsePool(it, mint) }, number("decimals")?.toInt(),
         identity?.text("status"), identity?.optJSONArray("matches")?.objects {
-            MintMatch(getString("mint"), getString("symbol"))
-        }.orEmpty(), text("source") ?: "CoinGecko", text("checksSource") ?: "Solana RPC",
+            MintMatch(getString("mint"), getString("symbol"), text("name"))
+        }.orEmpty().filter { parseMint(it.mint) == it.mint }, text("source") ?: "CoinGecko", text("checksSource") ?: "Solana RPC",
         registryStale = identity?.optBoolean("stale") == true,
         imageUrl = logoUrl(),
     )

@@ -55,13 +55,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _search = MutableStateFlow<Load<List<Pool>>>(Load.Idle)
     private val _rwa = MutableStateFlow<Load<List<Rwa>>>(Load.Idle)
     private val _audit = MutableStateFlow<Load<Audit>>(Load.Idle)
-    internal var comparison: Audit? = null
-        private set
     private val _quote = MutableStateFlow<Load<Quote>>(Load.Idle)
     private val _fiat = MutableStateFlow<Load<FiatRates>>(Load.Idle)
     private val _seeker = MutableStateFlow<Load<SeekerStatus>>(Load.Idle)
     private val _sweep = MutableStateFlow<Load<Sweep>>(Load.Idle)
     val sweep = _sweep.asStateFlow()
+    private val _walletPrices = MutableStateFlow<Load<WalletPrices>>(Load.Idle)
+    val walletPrices = _walletPrices.asStateFlow()
+    private var priceJob: Job? = null
     private var sweepJob: Job? = null
     private val watch = AlertStore(application)
     private val hunterPrefs = application.getSharedPreferences("geckolens_hunter", Application.MODE_PRIVATE)
@@ -110,14 +111,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         perform { seekerConnect.connect(host); null }
     }
 
-    fun signMessage(host: ComponentActivity, message: String, onSigned: (ByteArray) -> Unit = {}) = host.lifecycleScope.launch {
+    fun signMessage(host: ComponentActivity, message: String) = host.lifecycleScope.launch {
         val address = _uiState.value.address ?: return@launch
         perform {
             val payload = message.encodeToByteArray()
             val signed = seekerConnect.signMessages(host, listOf(address), listOf(payload)).single()
             val signature = extractWalletSignature(payload, signed)
                 ?: return@perform "Failed: Wallet returned an invalid signed message."
-            onSigned(signature)
             earn(HunterReward.WALLET_SIGN)
             FeedbackEngine.play(getApplication(), FeedbackEngine.Cue.SUCCESS)
             "Signature: ${Base58.encodeToString(signature)}"
@@ -144,9 +144,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchJob = load(_search) { delay(400); api.search(query.trim()) }
     }
 
-    fun openAudit(input: String, openAlert: Boolean = false, compareWith: Audit? = null): Boolean {
+    fun openAudit(input: String, openAlert: Boolean = false): Boolean {
         val mint = parseMint(input) ?: return false
-        comparison = compareWith?.takeIf { it.matches.any { match -> match.mint == mint } }
         alertRequested.value = if (openAlert) mint else null
         scanRequested.value = false
         activeMint = mint
@@ -158,7 +157,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeAudit() {
-        comparison = null
         alertRequested.value = null
         activeMint = null
         auditJob?.cancel()
@@ -168,16 +166,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retryAudit() {
-        activeMint?.let { openAudit(it, alertRequested.value == it, comparison) }
+        activeMint?.let { openAudit(it, alertRequested.value == it) }
     }
+
+    internal suspend fun comparisonAudit(mint: String) = api.audit(mint)
+
+    internal suspend fun mintProfile(mint: String) = api.mintProfile(mint)
 
     fun getQuote(mint: String, lamports: Long) {
         quoteJob?.cancel()
         quoteJob = load(_quote) { api.quote(SOL_MINT, mint, lamports.toString()) }
     }
 
-    fun sweepWallet() {
+    fun refreshWallet() {
         val address = _uiState.value.address ?: return
+        if (seekerJob?.isActive != true) refreshSeeker(address)
+        priceJob?.cancel()
+        priceJob = load(_walletPrices, api::walletPrices)
         sweepJob?.cancel()
         sweepJob = load(_sweep) { api.sweep(address) }
     }
