@@ -217,7 +217,7 @@ function makeCache(now, ttl = CACHE_TTL_MS, staleTtl = STALE_TTL_MS) {
   }
 }
 
-export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = SOLANA_RPC, now = Date.now } = {}) {
+export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKey = '', rpcUrl = SOLANA_RPC, now = Date.now } = {}) {
   const app = express()
   app.disable('x-powered-by')
   app.use(cors({ exposedHeaders: ['X-Geckolens-Cache'] }))
@@ -238,9 +238,11 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
   }
 
   async function coinGecko(path, query, onchain = false) {
-    if (apiKey) {
+    if (apiKey || demoApiKey) {
+      const base = apiKey ? PRO : COINGECKO
+      const headers = apiKey ? { 'x-cg-pro-api-key': apiKey } : { 'x-cg-demo-api-key': demoApiKey }
       try {
-        return await request(PRO, onchain ? '/onchain' + path : path, query, { headers: { 'x-cg-pro-api-key': apiKey } })
+        return await request(base, onchain ? '/onchain' + path : path, query, { headers, redirect: 'error' })
       } catch {
         return request(onchain ? GECKO : COINGECKO, path, query)
       }
@@ -581,6 +583,10 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   dotenv.config({ path: new URL('.env', import.meta.url), quiet: true })
   const port = Number(process.env.PORT || 8787)
-  createApp({ apiKey: process.env.COINGECKO_API_KEY, rpcUrl: process.env.SOLANA_RPC_URL || SOLANA_RPC })
+  createApp({
+    apiKey: process.env.COINGECKO_API_KEY?.trim(),
+    demoApiKey: process.env.COINGECKO_DEMO_API_KEY?.trim(),
+    rpcUrl: process.env.SOLANA_RPC_URL || SOLANA_RPC,
+  })
     .listen(port, () => console.log(`GeckoLens API listening on port ${port}`))
 }
