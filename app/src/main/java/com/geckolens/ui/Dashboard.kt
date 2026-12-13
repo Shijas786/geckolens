@@ -233,6 +233,10 @@ private fun RadarScreen(
                 Text(if ((state as? Load.Ready)?.data?.firstOrNull()?.source == "DEX Screener") "DEX Screener" else "Price  /  24h",
                     style = MaterialTheme.typography.labelSmall, color = Muted)
             }
+            if (state is Load.Ready && state.data.firstOrNull()?.stale == true) {
+                Text("Delayed feed · up to 10 minutes old", gutter, color = CautionAmber,
+                    style = MaterialTheme.typography.labelMedium)
+            }
         }
         when (state) {
             is Load.Ready -> if (state.data.isEmpty()) item { Box(gutter) { StatusPanel(state, "No pools found.") } }

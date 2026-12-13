@@ -16,9 +16,14 @@ class GeckoLensApi(
     private val readTimeoutMs: Int = 22_000,
 ) {
     suspend fun health() = JSONObject(get("/health")).getBoolean("ok")
-    suspend fun trending() = pools(get("trending"))
-    suspend fun newPools() = pools(get("new-pools"))
-    suspend fun search(query: String) = pools(get("search?q=${encode(query)}"))
+    suspend fun trending() = feed("trending")
+    suspend fun newPools() = feed("new-pools")
+    suspend fun search(query: String) = feed("search?q=${encode(query)}")
+    private suspend fun feed(path: String): List<Pool> {
+        var stale = false
+        val results = pools(get(path) { stale = true })
+        return if (stale) results.map { it.copy(stale = true) } else results
+    }
     suspend fun rwa() = JSONArray(get("rwa")).objects {
         Rwa(getString("mint"), getString("symbol"), getString("name"), getString("category"),
             number("priceUsd"), number("referencePriceUsd"), number("spreadPct"), number("priceChange24h"), number("liquidityUsd"),

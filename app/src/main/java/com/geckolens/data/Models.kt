@@ -12,6 +12,7 @@ data class Pool(
     val price: Double?, val change: Double?, val liquidity: Double?, val volume: Double?,
     val buys: Int?, val sells: Int?, val createdAt: String?, val dex: String?,
     val source: String = "CoinGecko",
+    val stale: Boolean = false,
 )
 
 data class Rwa(
