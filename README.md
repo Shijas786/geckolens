@@ -2,7 +2,7 @@
 
 **Two Solana tokens call themselves Bonk. Which address did you mean to buy?**
 
-[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.2.0/geckolens-v1.2.0.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://youtu.be/FqoPShMGvsk) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
+[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.2.0/geckolens-v1.2.0.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://youtu.be/77TxSQGkfwY) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
 
 GeckoLens checks a mint against [CoinGecko’s Solana token list](https://tokens.coingecko.com/solana/all.json) before you connect a wallet. Share a mint from chat, scan a QR code or pick a screenshot. When a ticker matches but the address doesn't, open the listed mint directly from the warning and compare liquidity, pool age, trading activity and token permissions. A listing isn't an endorsement, and the Safety Score is a heuristic, not a guarantee of safety.
 
@@ -35,13 +35,13 @@ The link contains a Base64URL-encoded UTF-8 message and Ed25519 signature after 
 - **Tide** is a compact price tile for a second mint. Copies of a design follow the same selection.
 - **Watchlist** keeps the three most recently pinned mints on Radar and on your launcher. Different mints with the same ticker get separate rows. Tap a row to audit it, **Scan** to open Lens, or the refresh arrow to request fresh prices. Remove rows from Radar. Android schedules background widget updates about every 30 minutes, not in real time.
 
-Tap Pip on Radar to preview colors, equip an unlocked variant or follow your rank automatically. On Android 9+ the model turns, looks around, waves and reacts to audits using pre-rendered poses. Android 8 uses blink frames. The short voice reactions are bundled offline; disable them under **Wallet → Pip’s voice**.
+Tap Pip on Radar to preview colors, equip an unlocked variant or follow your rank automatically. Tap the mascot in the collection to cycle through a wave, a wink and thumbs-up, a bubble, a dance and a gasp. Android 9+ plays pre-rendered poses; Android 8 uses blink frames. The short voice reactions are bundled offline; disable them under **Wallet → Pip’s voice**.
 
 ## Screenshots
 
-| Radar | Token audit | RWA | Wallet & alerts | Home-screen widget |
-| --- | --- | --- | --- | --- |
-| ![Radar and Hunter rank](docs/screenshots/01-radar.png) | ![Different mint warning](docs/screenshots/02-audit.png) | ![Tokenized assets and reference prices](docs/screenshots/03-rwa.png) | ![Fake Wallet address and Base58 signature](docs/screenshots/04-wallet-mwa.png) | ![Pinned price and score](docs/screenshots/05-widget.png) |
+| Radar | Mint comparison | Signed receipt | Home screen |
+| --- | --- | --- | --- |
+| ![Radar and Bonk challenge](docs/screenshots/01-radar.png) | ![Two Bonk mints with different freeze permissions](docs/screenshots/02-audit.png) | ![Signed mint receipt with Verify and Share actions](docs/screenshots/04-wallet-mwa.png) | ![Pip and Tide widgets](docs/screenshots/05-widget.png) |
 
 ## How CoinGecko API is used
 

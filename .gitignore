@@ -16,6 +16,7 @@
 /app/build/
 /server/node_modules/
 /server/.env
+/art/__pycache__/
 /captures
 .externalNativeBuild
 .cxx
