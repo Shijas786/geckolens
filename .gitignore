@@ -1,6 +1,7 @@
 *.iml
 *.jks
 *.keystore
+*.p12
 .gradle
 /.kotlin/
 /local.properties

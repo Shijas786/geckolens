@@ -43,7 +43,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val seekerConnect = SeekerConnect(
         SeekerConnectConfig(
-            identity = DappIdentity("GeckoLens", "https://geckolens.app", "favicon.ico"),
+            identity = DappIdentity("GeckoLens", BuildConfig.PROXY_BASE_URL, "icon.png"),
             chain = "solana:mainnet",
         ),
         MwaSeekerLink(application),

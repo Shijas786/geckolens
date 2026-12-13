@@ -19,8 +19,16 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val storePath = providers.environmentVariable("GECKOLENS_STORE_FILE").orNull
+    if (storePath != null) signingConfigs.create("production") {
+        storeFile = file(storePath)
+        storePassword = providers.environmentVariable("GECKOLENS_STORE_PASSWORD").get()
+        keyAlias = "geckolens"
+        keyPassword = storePassword
+    }
     buildTypes {
         release {
+            if (storePath != null) signingConfig = signingConfigs.getByName("production")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

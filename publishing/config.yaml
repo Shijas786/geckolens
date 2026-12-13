@@ -2,14 +2,15 @@
 publisher:
   name: Shijas786
   address: ""
-  website: https://geckolens.app
+  website: https://geckolens-production.up.railway.app
   email: shijas83@gmail.com
 app:
   name: GeckoLens
   address: ""
   android_package: com.geckolens
   urls:
-    website: https://geckolens.app
+    website: https://geckolens-production.up.railway.app
+    privacy_policy: https://geckolens-production.up.railway.app/privacy.html
 release:
   address: ""
   files:
