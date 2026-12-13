@@ -104,8 +104,9 @@ test('health, discovery, search, and cache freshness during an upstream outage',
   assert.deepEqual((await get('/health')).body, { ok: true, attribution: ATTRIBUTION })
   const concurrent = await Promise.all([get(ROUTE + 'trending'), get(ROUTE + 'trending')])
   assert.equal(requests, 1)
-  const [first] = concurrent
-  assert.equal(first.response.headers.get('X-Geckolens-Cache'), 'MISS')
+  const [first, second] = concurrent
+  assert.ok(concurrent.some(({ response }) => response.headers.get('X-Geckolens-Cache') === 'MISS'))
+  assert.deepEqual(second.body, first.body)
   assert.deepEqual(first.body, [{
     poolAddress: POOL, mint: BONK, symbol: 'BONK', name: 'Bonk', imageUrl: 'https://example.com/bonk',
     priceUsd: 1.15, priceChange24h: 0.5, volume24h: 150, liquidityUsd: 100000, fdvUsd: null,
@@ -125,6 +126,26 @@ test('health, discovery, search, and cache freshness during an upstream outage',
   assert.deepEqual(stale.body, first.body)
   now = 600_000
   assert.equal((await get(ROUTE + 'trending')).response.status, 503)
+})
+
+test('Demo uses CoinGecko headers for both APIs and falls back without credentials', async t => {
+  const calls = []
+  const get = await serve(t, (url, options) => {
+    calls.push([url.hostname, url.pathname, options.headers, options.redirect])
+    if (url.pathname.endsWith('/simple/price')) {
+      const rates = Object.fromEntries(url.searchParams.get('vs_currencies').split(',').map(code => [code, 1]))
+      return json({ solana: rates, 'usd-coin': rates })
+    }
+    return url.hostname === 'api.geckoterminal.com' ? json({ data: [] }) : failed()
+  }, { demoApiKey: 'test-demo' })
+  assert.equal((await get(ROUTE + 'fiat-rates')).body.solana.usd, 1)
+  assert.deepEqual((await get(ROUTE + 'trending')).body, [])
+  const headers = { 'x-cg-demo-api-key': 'test-demo' }
+  assert.deepEqual(calls, [
+    ['api.coingecko.com', '/api/v3/simple/price', headers, 'error'],
+    ['api.coingecko.com', '/api/v3/onchain/networks/solana/trending_pools', headers, 'error'],
+    ['api.geckoterminal.com', '/api/v2/networks/solana/trending_pools', undefined, undefined],
+  ])
 })
 
 test('RWA and fiat prices use live feeds; Pro credentials are never passed to public fallback', async t => {

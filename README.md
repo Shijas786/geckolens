@@ -45,7 +45,9 @@ Tap Pip on Radar to preview colors, equip an unlocked variant or follow your ran
 
 ## How CoinGecko API is used
 
-The Android app calls the Express proxy in [`server/`](server/). **Zero API keys are stored in the APK.** The server uses CoinGecko Pro Onchain when configured and public GeckoTerminal for on-chain market data otherwise. Copy [`server/.env.example`](server/.env.example) to `server/.env` to set `PORT`, the optional server-side `COINGECKO_API_KEY`, and `SOLANA_RPC_URL`. Never commit `server/.env`.
+The Android app calls the Express proxy in [`server/`](server/). **Zero API keys are stored in the APK.** For local development, copy [`server/.env.example`](server/.env.example) to `server/.env` to set `PORT` and `SOLANA_RPC_URL`. Never commit `server/.env`.
+
+To authenticate price and on-chain requests, set `COINGECKO_DEMO_API_KEY` for Demo or `COINGECKO_API_KEY` for Analyst/Pro on the server. Pro takes precedence if both are set. Without a key, or if the authenticated request fails, the proxy uses public CoinGecko and GeckoTerminal endpoints without credentials.
 
 | Proxy endpoint | What it provides |
 | --- | --- |
