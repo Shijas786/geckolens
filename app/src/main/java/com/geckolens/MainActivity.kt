@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openWidget(intent: Intent) {
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val mint = sharedMint(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+            val mint = sharedMint(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
             intent.action = Intent.ACTION_MAIN
             if (mint != null) model.openAudit(mint)
             else Toast.makeText(this, "Share a single Solana token mint to audit it.", Toast.LENGTH_LONG).show()
