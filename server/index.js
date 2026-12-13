@@ -315,7 +315,11 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
     })
   }
 
-  app.get('/health', (_req, res) => res.json({ ok: true, attribution: ATTRIBUTION }))
+  app.get('/health', (_req, res) => res.json({
+    ok: true,
+    attribution: ATTRIBUTION,
+    commit: process.env.RAILWAY_GIT_COMMIT_SHA ?? null,
+  }))
   app.get('/.well-known/assetlinks.json', (_req, res) => res.json([{
     relation: ['delegate_permission/common.handle_all_urls'],
     target: {

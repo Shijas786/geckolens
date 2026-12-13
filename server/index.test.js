@@ -114,7 +114,7 @@ test('health, discovery, search, and cache freshness during an upstream outage',
       included: [{ ...relation(BONK), attributes: { name: 'Bonk', symbol: 'BONK', image_url: 'https://example.com/bonk' } }],
     })
   }, { now: () => now })
-  assert.deepEqual((await get('/health')).body, { ok: true, attribution: ATTRIBUTION })
+  assert.deepEqual((await get('/health')).body, { ok: true, attribution: ATTRIBUTION, commit: null })
   const concurrent = await Promise.all([get(ROUTE + 'trending'), get(ROUTE + 'trending')])
   assert.equal(requests, 1)
   const [first, second] = concurrent
