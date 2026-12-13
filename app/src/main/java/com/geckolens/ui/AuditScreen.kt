@@ -328,8 +328,9 @@ private fun ExitTest(model: MainViewModel, audit: Audit, address: String?, inset
             }
         }
         OutlinedTextField(amount, {
-            if (it.matches(Regex("[0-9]{0,20}(\\.[0-9]{0,19})?"))) {
-                amount = it
+            val normalized = it.replace(',', '.')
+            if (normalized.matches(Regex("[0-9]{0,20}(\\.[0-9]{0,19})?"))) {
+                amount = normalized
                 request = 0
             }
         }, label = { Text("Amount in ${audit.symbol}") }, singleLine = true,
