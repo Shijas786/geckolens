@@ -257,6 +257,9 @@ private fun Watchlist(open: (String) -> Unit, scan: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(pin.symbol, maxLines = 1, fontWeight = FontWeight.Bold)
                             Text(pin.tag, style = MaterialTheme.typography.labelSmall, color = Muted)
+                            if (pin.marketNote.isNotEmpty()) {
+                                Text(pin.marketNote, style = MaterialTheme.typography.labelSmall, color = Muted)
+                            }
                         }
                         Text(pin.price, style = MaterialTheme.typography.labelLarge)
                         Text(pin.change, Modifier.padding(start = 10.dp), color = Color(pin.color), style = MaterialTheme.typography.labelLarge)
@@ -340,9 +343,10 @@ private fun RadarScreen(
                 }
             }
             Row(gutter.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Attribution()
-                Text(if ((state as? Load.Ready)?.data?.firstOrNull()?.source == "DEX Screener") "DEX Screener" else "Price  /  24h",
-                    style = MaterialTheme.typography.labelSmall, color = Muted)
+                if ((state as? Load.Ready)?.data?.firstOrNull()?.source == "DEX Screener") {
+                    Text("Source: DEX Screener", style = MaterialTheme.typography.labelSmall, color = Muted)
+                } else Attribution()
+                Text("Price  /  24h", style = MaterialTheme.typography.labelSmall, color = Muted)
             }
             if (state is Load.Ready && state.data.firstOrNull()?.stale == true) {
                 Text("Delayed feed · up to 10 minutes old", gutter, color = CautionAmber,

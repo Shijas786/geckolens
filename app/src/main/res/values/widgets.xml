@@ -13,9 +13,9 @@
         <item name="android:autoSizeMaxTextSize">16sp</item>
     </style>
     <style name="WidgetCredit" parent="WidgetText">
-        <item name="android:text">@string/powered</item>
         <item name="android:layout_height">14dp</item>
         <item name="android:textColor">#D1CEE9</item>
-        <item name="android:autoSizeMaxTextSize">10sp</item>
+        <item name="android:autoSizeMinTextSize">7dp</item>
+        <item name="android:autoSizeMaxTextSize">11sp</item>
     </style>
 </resources>

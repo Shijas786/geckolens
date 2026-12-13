@@ -9,5 +9,5 @@
         android:fontFamily="sans-serif-black" android:autoSizeMaxTextSize="21sp" android:text="@string/tide"/>
     <TextView android:id="@+id/widget_price" style="@style/WidgetText" android:layout_height="20dp" android:textColor="#A0FCF5"/>
     <TextView android:id="@+id/widget_change" style="@style/WidgetText" android:background="@drawable/widget_pill" android:layout_height="19dp" android:autoSizeMaxTextSize="12sp"/>
-    <TextView android:id="@+id/widget_attribution" style="@style/WidgetCredit" />
+    <include layout="@layout/widget_credit"/>
 </LinearLayout>

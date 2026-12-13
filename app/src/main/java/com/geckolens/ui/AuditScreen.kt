@@ -344,6 +344,7 @@ private fun ExitTest(model: MainViewModel, audit: Audit, address: String?, inset
                 val usdc = quote.outAmount.toBigDecimal().movePointLeft(6).stripTrailingZeros().toPlainString()
                 if (quote.isEstimate) {
                     Text("No Jupiter route confirmed · CoinGecko spot value ≈ $usdc USDC", color = CautionAmber)
+                    Attribution()
                 } else {
                     Text("$usdc USDC", style = MaterialTheme.typography.titleLarge, color = GeckoLime)
                     Text("Jupiter quote · ${quote.priceImpactPct?.let { "Impact ${percent(it * 100)}" } ?: "Impact unavailable"}")
@@ -501,6 +502,9 @@ private fun Checklist(audit: Audit) {
             }
         }
         PressureBar(pool?.buys, pool?.sells)
+        if (audit.source.contains("DEX Screener")) {
+            Text("Pool data: DEX Screener", color = Muted, style = MaterialTheme.typography.labelSmall)
+        } else Attribution()
         audit.factors.forEach { Text(it, Modifier.fillMaxWidth().background(CautionAmber.copy(alpha = .08f), RoundedCornerShape(13.dp))
             .padding(11.dp), color = CautionAmber, style = MaterialTheme.typography.bodySmall) }
     }
@@ -525,6 +529,7 @@ private fun PriceChart(audit: Audit) {
             val index = selected.takeIf { it in points.indices } ?: points.lastIndex
             val candle = audit.candles.getOrNull(index).takeIf { candles }
             Text(price(points[index]), style = MaterialTheme.typography.titleLarge)
+            Attribution()
             val reveal = remember(points, candles) { Animatable(0f) }
             LaunchedEffect(reveal) { reveal.animateTo(1f, tween(680)) }
             val minimum = if (candles) audit.candles.minOf { it.low } else points.min()
@@ -600,9 +605,7 @@ private fun SwapPanel(host: ComponentActivity, model: MainViewModel, wallet: Wal
     var review by rememberSaveable(audit.mint) { mutableStateOf(false) }
     LaunchedEffect(audit.mint, amount) { if (audit.mint != SOL_MINT) model.getQuote(audit.mint, amount) }
     val data = (quote as? Load.Ready)?.data?.takeIf { it.inAmount == amount.toString() && it.outputMint == audit.mint }
-    val output = data?.outAmount?.toBigDecimalOrNull()?.let { amountOut ->
-        audit.decimals?.let { amountOut.movePointLeft(it).stripTrailingZeros().toPlainString() }
-    }
+    val quantity = data?.outputLabel(audit.decimals, audit.symbol)
     Panel {
         Text("Jupiter quote", color = SolanaViolet, style = MaterialTheme.typography.titleMedium)
         if (audit.mint == SOL_MINT) Text("Choose a different token to quote against SOL.", color = Muted)
@@ -615,7 +618,8 @@ private fun SwapPanel(host: ComponentActivity, model: MainViewModel, wallet: Wal
             if (data == null) StatusPanel(quote, "Select an amount to request a quote.") { model.getQuote(audit.mint, amount) }
             else {
                 Badge(if (data.isEstimate) "CoinGecko spot estimate · not executable" else "Live Jupiter quote", SolanaViolet)
-                Text(if (output == null) "${data.outAmount} base units" else "≈ $output ${audit.symbol}", fontWeight = FontWeight.Bold)
+                Text("≈ $quantity", fontWeight = FontWeight.Bold)
+                if (data.isEstimate) Attribution()
                 data.priceImpactPct?.let { Text("Price impact: ${percent(it * 100)}", color = Muted) }
                 Text("Signs an off-chain proof of the displayed quote. It does not execute or authorize a swap.", color = Muted)
                 SpringButton(onClick = { review = true }, enabled = wallet.address != null && !wallet.isLoading && !data.isEstimate) {
@@ -641,7 +645,7 @@ private fun SwapPanel(host: ComponentActivity, model: MainViewModel, wallet: Wal
     if (review && data != null && !data.isEstimate) AlertDialog(
         onDismissRequest = { review = false },
         title = { Text("Sign Jupiter quote proof?") },
-        text = { Text("Mainnet · ${BigDecimal.valueOf(amount, 9).stripTrailingZeros().toPlainString()} SOL → ${output ?: data.outAmount} ${audit.symbol}. No transaction or fees.") },
+        text = { Text("Mainnet · ${BigDecimal.valueOf(amount, 9).stripTrailingZeros().toPlainString()} SOL → $quantity.\nMint: ${audit.mint}\nNo transaction or fees.") },
         dismissButton = { TextButton(onClick = { review = false }) { Text("Cancel") } },
         confirmButton = { Button(onClick = {
             review = false
@@ -674,7 +678,8 @@ private fun PayDialog(model: MainViewModel, address: String?, close: () -> Unit)
                 }
                 if (bitmap != null) {
                     Image(bitmap, "Solana Pay payment QR", Modifier.size(175.dp).align(Alignment.CenterHorizontally))
-                    Text("${uri?.substringAfter("amount=")?.substringBefore('&')} SOL · CoinGecko conversion", color = Muted)
+                    Text("${uri?.substringAfter("amount=")?.substringBefore('&')} SOL", color = Muted)
+                    Attribution()
                 } else if (rates is Load.Ready) Text("Enter a valid recipient and positive amount.", color = Muted)
                 else StatusPanel(rates, "Fiat conversion unavailable.") { model.loadFiat() }
             }

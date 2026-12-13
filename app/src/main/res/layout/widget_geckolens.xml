@@ -4,7 +4,7 @@
     android:background="@drawable/widget_background" android:orientation="vertical"
     android:paddingHorizontal="10dp" android:paddingVertical="6dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        <TextView android:id="@+id/widget_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="@string/app_name" android:textColor="#B9FA51" android:fontFamily="sans-serif-black"
             android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="14sp"/>
         <ImageView android:id="@+id/alert" android:layout_width="34dp" android:layout_height="34dp" android:layout_marginEnd="4dp"
@@ -46,8 +46,5 @@
             android:textColor="#ABAAC3" android:maxLines="1" android:includeFontPadding="false"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="12sp" />
     </LinearLayout>
-    <TextView android:id="@+id/widget_attribution" android:layout_width="match_parent"
-        android:layout_height="14dp" android:layout_marginTop="3dp" android:gravity="center"
-        android:textColor="#D7D4EB" android:maxLines="1" android:includeFontPadding="false"
-        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="11sp" />
+    <include layout="@layout/widget_credit"/>
 </LinearLayout>
