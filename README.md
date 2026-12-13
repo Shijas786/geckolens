@@ -21,7 +21,7 @@ Use an Android device or emulator with internet access. No local server or API k
 
 When someone in a group chat asks “which Bonk?”, open the intended audit and choose **Mint receipt → Review & sign receipt**. Check the full mint and wallet in the message before approving in your wallet. **Verify** opens a browser, or **Share** sends the link to someone else. No recipient wallet or APK required.
 
-The link contains a Base64URL-encoded UTF-8 message and Ed25519 signature after `#`. The browser checks the signed bytes against the public wallet in the message using Web Crypto. The fragment isn't sent to the HTTP server, but anyone with the link can read it. This proves who signed the address, not the signer's identity, the timestamp, market data, token safety or a transaction. Use a current browser with Ed25519 support.
+The link contains a Base64URL-encoded UTF-8 message and Ed25519 signature after `#`. The browser checks the signed bytes against the public wallet in the message using locally served @noble/ed25519 and Web Crypto for SHA-512. The fragment isn't sent to the HTTP server, but anyone with the link can read it. This proves who signed the address, not the signer's identity, the timestamp, market data, token safety or a transaction.
 
 ## From a ticker to a position
 

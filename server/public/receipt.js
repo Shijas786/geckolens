@@ -1,3 +1,5 @@
+import { verifyAsync } from '../node_modules/@noble/ed25519/index.js'
+
 const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
 function address(value) {
@@ -29,7 +31,6 @@ export async function verifyReceipt(fragment) {
   if (!match || !Number.isFinite(Date.parse(match[3]))) throw new Error('Unexpected message')
   const [, wallet, mint, time] = match
   address(mint)
-  const key = await crypto.subtle.importKey('raw', address(wallet), 'Ed25519', false, ['verify'])
-  if (!await crypto.subtle.verify('Ed25519', key, signature, payload)) throw new Error('Invalid signature')
+  if (!await verifyAsync(signature, payload, address(wallet), { zip215: false })) throw new Error('Invalid signature')
   return {wallet, mint, time, message}
 }

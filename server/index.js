@@ -304,6 +304,8 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
       sha256_cert_fingerprints: ['13:7D:A1:DC:49:EA:9A:E3:22:99:76:11:B4:97:A4:C2:92:B9:13:02:55:08:BD:9D:FA:47:DF:CE:36:C6:0C:4B'],
     },
   }]))
+  const verifier = '/node_modules/@noble/ed25519/index.js'
+  app.get(verifier, (_, res) => res.sendFile(fileURLToPath(new URL('.' + verifier, import.meta.url))))
   app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
 
   for (const [route, resource] of [['trending', 'trending_pools'], ['new-pools', 'new_pools']]) {

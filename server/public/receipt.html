@@ -49,8 +49,8 @@ try {
   el('section').hidden = false
 } catch (error) {
   el('#status').textContent = 'Not verified'
-  el('#note').textContent = error.name === 'NotSupportedError'
-    ? 'This browser does not support Ed25519. Open the complete link in a current browser.'
+  el('#note').textContent = !window.crypto.subtle
+    ? 'Open the complete HTTPS link in a current browser.'
     : 'The receipt is incomplete or the signature does not match. Ask the sender for the original link.'
 }
 </script>
