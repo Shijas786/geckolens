@@ -210,7 +210,9 @@ internal fun AuditScreen(
                     }
                 }
             }
-            item { MintReceiptPanel(host, model, wallet, audit.mint, inset) }
+            item(key = "receipt:${audit.mint}:${wallet.address}") {
+                MintReceiptPanel(host, model, wallet, audit.mint, inset)
+            }
             item { Box(inset) { Checklist(audit) } }
             item { Box(inset) { PriceChart(audit) } }
             item { Box(inset) { SwapPanel(host, model, wallet, audit) } }
