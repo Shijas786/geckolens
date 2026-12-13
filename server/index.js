@@ -1,7 +1,7 @@
 import cors from 'cors'
 import dotenv from 'dotenv'
 import express from 'express'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ATTRIBUTION = 'Powered by CoinGecko API'
 const GECKO = 'https://api.geckoterminal.com/api/v2'
@@ -9,6 +9,9 @@ const COINGECKO = 'https://api.coingecko.com/api/v3'
 const PRO = 'https://pro-api.coingecko.com/api/v3'
 const SOLANA_RPC = 'https://api.mainnet-beta.solana.com'
 const JUPITER = 'https://lite-api.jup.ag/swap/v1/quote'
+const DEX = 'https://api.dexscreener.com'
+const RUGCHECK = 'https://api.rugcheck.xyz/v1/tokens/'
+const TOKEN_LIST = 'https://tokens.coingecko.com/solana/all.json'
 const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 const SGT_GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
 const SKR = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
@@ -127,17 +130,43 @@ function audit({ mintAuthority, freezeAuthority, top10HolderPct, liquidityUsd })
   check(top10HolderPct !== null && top10HolderPct >= 25 && top10HolderPct < 50, 15, 'The 10 largest token accounts hold at least a quarter of the supply.')
   check(liquidityUsd === null, 15, 'Pool liquidity could not be verified.')
   check(liquidityUsd !== null && liquidityUsd < 10_000, 25, 'Reported liquidity is below $10,000.')
+  if (mintAuthority !== null || freezeAuthority !== null || liquidityUsd === null || liquidityUsd < 10_000) {
+    safetyScore = Math.min(74, safetyScore)
+  }
   safetyScore = Math.max(0, safetyScore)
   return { safetyScore, riskLevel: safetyScore >= 75 ? 'SAFE' : safetyScore >= 45 ? 'CAUTION' : 'HIGH_RISK', riskFactors }
 }
 
 function holderPercent(largest, supply) {
   const total = bigIntOrNull(supply)
-  if (!Array.isArray(largest) || total === null || total === 0n) return null
+  if (!Array.isArray(largest) || !largest.length || total === null || total === 0n) return null
   const amounts = largest.slice(0, 10).map(account => bigIntOrNull(account.amount))
   if (amounts.includes(null)) return null
   const sum = amounts.reduce((a, b) => a + b, 0n)
   return sum > total ? null : Number(sum * 1_000_000n / total) / 10_000
+}
+
+function reportedConcentration(report) {
+  if (!Array.isArray(report?.topHolders) || report.topHolders.length < 10) return null
+  const accounts = report.topHolders.slice(0, 10)
+  if (new Set(accounts.map(a => a.address)).size !== 10 ||
+      accounts.some(a => !isAddress(a.address) || !Number.isFinite(a.pct) || a.pct < 0)) return null
+  const sum = accounts.reduce((total, a) => total + a.pct, 0)
+  return sum <= 100 ? sum : null
+}
+
+function secondaryPools(pairs, mint) {
+  return pairs.filter(p => p.chainId === 'solana' && isAddress(p.baseToken?.address) &&
+    (!mint || p.baseToken.address === mint) && isAddress(p.pairAddress) && p.priceUsd > 0)
+    .map(p => ({
+      mint: p.baseToken.address, name: p.baseToken.name, symbol: p.baseToken.symbol,
+      poolAddress: p.pairAddress, dexName: p.dexId, imageUrl: p.info?.imageUrl ?? null,
+      priceUsd: numberOrNull(p.priceUsd), priceChange24h: numberOrNull(p.priceChange?.h24),
+      liquidityUsd: numberOrNull(p.liquidity?.usd), volume24h: numberOrNull(p.volume?.h24),
+      buys24h: numberOrNull(p.txns?.h24?.buys), sells24h: numberOrNull(p.txns?.h24?.sells),
+      poolCreatedAt: Number.isSafeInteger(p.pairCreatedAt) ? new Date(p.pairCreatedAt).toISOString() : null,
+      source: 'DEX Screener',
+    })).sort((a, b) => b.liquidityUsd - a.liquidityUsd)
 }
 
 function estimateOutput(amount, input, output) {
@@ -161,11 +190,11 @@ function estimateOutput(amount, input, output) {
   return units > 0n && units <= U64_MAX ? units.toString() : null
 }
 
-function makeCache(now) {
+function makeCache(now, ttl = CACHE_TTL_MS, staleTtl = STALE_TTL_MS) {
   const entries = new Map()
   return async function cached(key, load, allowStale) {
     const previous = entries.get(key)
-    if (previous?.data !== undefined && now() - previous.updatedAt < CACHE_TTL_MS) {
+    if (previous?.data !== undefined && now() - previous.updatedAt < ttl) {
       return { data: previous.data, state: 'HIT' }
     }
     if (previous?.loading) return previous.loading
@@ -174,7 +203,7 @@ function makeCache(now) {
       if (entries.size > MAX_CACHE_ENTRIES) entries.delete(entries.keys().next().value)
       return { data, state: 'MISS' }
     }).catch(error => {
-      if (allowStale && previous?.data !== undefined && error.status !== 404 && now() - previous.updatedAt < STALE_TTL_MS) {
+      if (allowStale && previous?.data !== undefined && error.status !== 404 && now() - previous.updatedAt < staleTtl) {
         entries.set(key, previous)
         return { data: previous.data, state: 'STALE' }
       }
@@ -192,6 +221,7 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
   app.disable('x-powered-by')
   app.use(cors({ exposedHeaders: ['X-Geckolens-Cache'] }))
   const cached = makeCache(now)
+  const registry = makeCache(now, 3_600_000, 86_400_000)
   let rpcId = 0
 
   async function request(base, path, query, options) {
@@ -218,6 +248,22 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
   }
 
   const onchain = (path, query) => coinGecko(path, query, true)
+
+  async function lookupMint(mint, symbol) {
+    const { data, state } = await registry('solana', async () => {
+      const { tokens } = await request(TOKEN_LIST, '')
+      if (!tokens?.length) throw new ApiError(503, 'Token list unavailable.')
+      return tokens.filter(t => typeof t.symbol === 'string' && isAddress(t.address))
+    }, true)
+    const normalize = s => s.normalize('NFKC').trim().toUpperCase()
+    const exact = data.find(t => t.address === mint)
+    const others = data.filter(t => normalize(t.symbol) === normalize(symbol) && t.address !== mint)
+    return {
+      status: exact ? 'LISTED' : others.length ? 'DIFFERENT_MINT' : 'UNLISTED',
+      matches: (exact ? [exact] : others.slice(0, 3)).map(t => ({ mint: t.address, name: t.name, symbol: t.symbol })),
+      stale: state === 'STALE',
+    }
+  }
 
   async function rpc(method, params) {
     const result = await request(rpcUrl, '', undefined, {
@@ -246,6 +292,14 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
   }
 
   app.get('/health', (_req, res) => res.json({ ok: true, attribution: ATTRIBUTION }))
+  app.get('/.well-known/assetlinks.json', (_req, res) => res.json([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app', package_name: 'com.geckolens',
+      sha256_cert_fingerprints: ['13:7D:A1:DC:49:EA:9A:E3:22:99:76:11:B4:97:A4:C2:92:B9:13:02:55:08:BD:9D:FA:47:DF:CE:36:C6:0C:4B'],
+    },
+  }]))
+  app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))))
 
   for (const [route, resource] of [['trending', 'trending_pools'], ['new-pools', 'new_pools']]) {
     get(route, () => [route, async () =>
@@ -257,15 +311,33 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
       throw new ApiError(400, 'Provide a search query between 1 and 100 characters.')
     }
     const query = req.query.q.trim()
-    return ['search:' + query, async () =>
-      normalizePools(await onchain('/search/pools', { query, network: 'solana', include: POOL_INCLUDE }))]
+    return ['search:' + query, async () => {
+      const result = await optionally(onchain('/search/pools', { query, network: 'solana', include: POOL_INCLUDE }))
+      if (result) return normalizePools(result)
+      return secondaryPools((await request(DEX, '/latest/dex/search', { q: query })).pairs ?? [])
+    }]
   })
 
   get('rwa', () => ['rwa', async () => {
     const [markets, references] = await Promise.all([
-      onchain('/networks/solana/tokens/multi/' + RWA_ASSETS.map(asset => asset.mint).join(','), { include: 'top_pools' }),
+      optionally(onchain('/networks/solana/tokens/multi/' + RWA_ASSETS.map(asset => asset.mint).join(','), { include: 'top_pools' })),
       optionally(coinGecko('/simple/price', { ids: RWA_ASSETS.map(asset => asset.referenceId).join(','), vs_currencies: 'usd' })),
     ])
+    if (!markets) {
+      const prices = await request('https://api.jup.ag', '/tokens/v2/search', { query: RWA_ASSETS.map(a => a.mint).join(',') })
+      return RWA_ASSETS.flatMap(({ mint, category, referenceId }) => {
+        const token = prices.find(p => p.id === mint)
+        if (!token) return []
+        const priceUsd = numberOrNull(token.usdPrice)
+        const referencePriceUsd = numberOrNull(references?.[referenceId]?.usd)
+        return [{
+          mint, category, name: token.name, symbol: token.symbol, priceUsd, referencePriceUsd,
+          spreadPct: priceUsd !== null && referencePriceUsd > 0 ? (priceUsd / referencePriceUsd - 1) * 100 : null,
+          priceChange24h: numberOrNull(token.stats24h?.priceChange), liquidityUsd: numberOrNull(token.liquidity),
+          source: 'Jupiter', attribution: ATTRIBUTION,
+        }]
+      })
+    }
     if (!Array.isArray(markets.data)) throw new ApiError(503, 'RWA market data is temporarily unavailable.')
     const tokens = new Map(markets.data.map(token => [token.attributes.address, token]))
     return RWA_ASSETS.flatMap(({ mint, category, referenceId }) => {
@@ -288,33 +360,53 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
   get('token/:mint', req => {
     const mint = requireAddress(req.params.mint, 'mint')
     return ['token:' + mint, async () => {
-      let payload
+      let a, pools, source = 'CoinGecko'
       try {
-        payload = await onchain('/networks/solana/tokens/' + mint, { include: 'top_pools' })
+        const payload = await onchain('/networks/solana/tokens/' + mint, { include: 'top_pools' })
+        a = payload.data?.attributes
+        if (a?.address !== mint) throw new ApiError(404, 'Token not found.')
+        pools = topPools(payload, payload.data)
       } catch (error) {
         if (error.status === 404) throw new ApiError(404, 'Token not found.')
-        throw error
+        const [prices, pairs] = await Promise.all([
+          optionally(coinGecko('/simple/token_price/solana', { contract_addresses: mint, vs_currencies: 'usd' })),
+          request(DEX, '/tokens/v1/solana/' + mint),
+        ])
+        pools = secondaryPools(pairs, mint)
+        if (!pools.length) throw error
+        const price = numberOrNull(prices?.[mint]?.usd)
+        source = price > 0 ? 'CoinGecko + DEX Screener' : 'DEX Screener'
+        a = { ...pools[0], price_usd: price > 0 ? price : pools[0].priceUsd, image_url: pools[0].imageUrl }
       }
-      if (!payload.data?.attributes) throw new ApiError(404, 'Token not found.')
-      const a = payload.data.attributes
-      const pools = topPools(payload, payload.data)
       const pool = pools[0]
       const poolPath = pool && '/networks/solana/pools/' + pool.poolAddress
-      const [candles, tradeData, mintAccount, largest] = await Promise.all([
+      const [candles, tradeData, mintAccount, largest, identity] = await Promise.all([
         poolPath ? optionally(onchain(poolPath + '/ohlcv/hour', { aggregate: '1', limit: '24', token: mint })) : null,
         poolPath ? optionally(onchain(poolPath + '/trades')) : null,
         optionally(rpc('getAccountInfo', [mint, { encoding: 'jsonParsed' }])),
         optionally(rpc('getTokenLargestAccounts', [mint])),
+        optionally(lookupMint(mint, a.symbol)),
       ])
       const parsed = mintAccount?.data?.parsed
-      const mintInfo = parsed?.type === 'mint' ? parsed.info : undefined
+      const info = parsed?.type === 'mint' ? parsed.info : undefined
+      const onchainShare = holderPercent(largest, info?.supply)
+      const report = onchainShare === null ? await optionally(request(RUGCHECK, mint + '/report')) : null
+      const verifiedReport = report?.mint === mint && report.token?.isInitialized === true ? report : null
+      const mintInfo = info ?? verifiedReport?.token
       const { mintAuthority, freezeAuthority } = mintInfo ?? {}
-      const top10HolderPct = holderPercent(largest, mintInfo?.supply)
+      const top10HolderPct = onchainShare ?? reportedConcentration(verifiedReport)
       const liquidityUsd = pool?.liquidityUsd ?? numberOrNull(a.total_reserve_in_usd)
+      const score = audit({ mintAuthority, freezeAuthority, top10HolderPct, liquidityUsd })
+      if (identity?.status === 'DIFFERENT_MINT') {
+        score.riskFactors.unshift('A different mint uses this ticker on CoinGecko. Compare both addresses.')
+        score.safetyScore = Math.min(74, score.safetyScore)
+        if (score.riskLevel === 'SAFE') score.riskLevel = 'CAUTION'
+      }
       return {
         mint, name: a.name, symbol: a.symbol, imageUrl: a.image_url ?? null,
-        decimals: a.decimals, priceUsd: numberOrNull(a.price_usd),
-        priceChange24h: pool?.priceChange24h ?? null, volume24h: numberOrNull(a.volume_usd?.h24),
+        source, checksSource: verifiedReport ? 'Solana + RugCheck' : 'Solana RPC',
+        decimals: mintInfo?.decimals ?? a.decimals, priceUsd: numberOrNull(a.price_usd),
+        priceChange24h: pool?.priceChange24h ?? null, volume24h: numberOrNull(a.volume_usd?.h24 ?? pool?.volume24h),
         liquidityUsd, fdvUsd: numberOrNull(a.fdv_usd), topPools: pools,
         ohlcv: (candles?.data?.attributes?.ohlcv_list ?? [])
           .map(([timestamp, open, high, low, close, volume]) => ({ timestamp, open, high, low, close, volume }))
@@ -327,7 +419,7 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
         mintAuthority: mintAuthority ?? null, freezeAuthority: freezeAuthority ?? null,
         authoritiesVerified: mintAuthority !== undefined && freezeAuthority !== undefined,
         top10HolderPct,
-        ...audit({ mintAuthority, freezeAuthority, top10HolderPct, liquidityUsd }),
+        identity, ...score,
         attribution: ATTRIBUTION,
       }
     }]

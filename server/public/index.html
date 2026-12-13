@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GeckoLens · Same ticker, different mint</title>
+<meta name="description" content="Test two real BONK mints with the GeckoLens Android scanner.">
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100d26;color:#fffaf0;font:17px/1.55 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:0 6vw 44px}header,nav,section,article{display:flex;align-items:center;gap:22px}
+header{justify-content:space-between;padding:28px 0}strong{font-size:21px;letter-spacing:-1px}a{color:inherit;text-underline-offset:4px}
+nav a:last-child{color:#1b132e;background:#c8ff66;font-weight:bold;text-decoration:none;padding:11px 20px;border-radius:30px}
+.hero{position:relative;isolation:isolate;padding:52px 0 34px}.hero:before{content:'';position:absolute;inset:-20px -7% 0 0;background:url(valley.webp) center right/cover;mask-image:linear-gradient(to left,#000,transparent 80%);z-index:-1}
+.hero img{position:absolute;width:36%;right:-2%;top:3%;z-index:-1;animation:float 4s ease-in-out infinite alternate}
+@keyframes float{to{transform:translateY(10px) rotate(3deg)}}@media(prefers-reduced-motion:reduce){.hero img{animation:none}}
+small{font:bold 13px monospace;color:#c6fc68;letter-spacing:1.8px}h1{margin:12px 0 20px;font-size:clamp(38px,6vw,74px);line-height:1;letter-spacing:-.055em}
+p{max-width:55%;color:#c8c3e2}article{padding:18px;flex:1;background:#231d40;border-radius:24px}
+article img{width:42%;image-rendering:pixelated;border-radius:14px}article a{display:block;color:#cebee9;font:15px monospace;margin-top:10px}
+button{background:none;border:1px solid #75639c;color:white;border-radius:25px;font-weight:bold;padding:9px 15px;margin-top:18px;cursor:pointer}
+footer{font-size:14px;color:#bcb6db;margin-top:32px}footer a{color:#dbff9d} @media(max-width:760px){section{flex-direction:column}article{width:100%}header,nav{gap:10px;font-size:13px}strong{font-size:18px}.hero{padding:30px 0 14px}.hero img{width:30%;top:9%}p{max-width:100%}nav a:last-child{padding:10px 14px}}
+</style>
+<main>
+<header><strong>GeckoLens</strong><nav><a href="https://github.com/Shijas786/geckolens">GitHub</a><a href="https://github.com/Shijas786/geckolens/releases/latest">Get the APK</a></nav></header>
+<div class="hero">
+<img src="pip.webp" alt="Pip, a gecko with a golden monocle">
+<small>FIELD TEST 01 / SOLANA</small>
+<h1>Same ticker.<br>Different mint.</h1>
+<p>Both tokens go by Bonk. Which address is on CoinGecko’s Solana list? Scan a code in GeckoLens or copy its mint into Lens.</p>
+</div>
+<section>
+<article><img src="a.png" alt="First Solana mint QR"><div><small>01 / BONK</small><a href="https://solscan.io/token/BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY">BonkUg…hwWY</a><button>Copy mint</button></div></article>
+<article><img src="b.png" alt="Second Solana mint QR"><div><small>02 / BONK</small><a href="https://solscan.io/token/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">DezXAZ…B263</a><button>Copy mint</button></div></article>
+</section>
+<footer>These codes contain public addresses only. No wallet required. A listing isn’t a safety guarantee.<br>
+<a href="https://www.coingecko.com/en/api">Powered by CoinGecko API</a> · <a href="privacy.html">Privacy</a></footer>
+</main>
+<script>
+for(const button of document.querySelectorAll("button"))button.onclick=async()=>{
+ const mint=button.previousElementSibling.pathname.split('/').pop();
+ try{await navigator.clipboard.writeText(mint);button.textContent='Copied';setTimeout(()=>button.textContent='Copy mint',1800)}
+ catch{window.prompt('Copy this mint',mint)}
+}
+</script>
+</html>

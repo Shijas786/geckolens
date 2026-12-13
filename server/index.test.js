@@ -168,6 +168,51 @@ test('token audit uses pool evidence and distinguishes unknown authority from re
   assert.equal((await get(ROUTE + 'token/' + '1'.repeat(44))).response.status, 400)
 })
 
+test('same ticker never substitutes for a mint, even during a market outage', async t => {
+  let listings = 0
+  const get = await serve(t, (url, options) => {
+    if (url.hostname === 'tokens.coingecko.com') {
+      listings++
+      return json({ tokens: [{ address: BONK, name: 'Bonk', symbol: 'BONK' }] })
+    }
+    if (url.hostname === 'api.coingecko.com') return json({ [BONK]: { usd: 0.00002 } })
+    if (url.hostname === 'api.dexscreener.com') return json([BONK, USDC].map(address => ({
+      chainId: 'solana', baseToken: { address, name: 'Bonk', symbol: 'bonk' },
+      pairAddress: POOL, liquidity: { usd: 200000 }, priceUsd: '0.00001',
+    })))
+    if (options.body) {
+      if (JSON.parse(options.body).method === 'getTokenLargestAccounts') return rpc([{ amount: '1000' }])
+      return rpc({ data: { parsed: { type: 'mint', info: { mintAuthority: null, freezeAuthority: null, supply: '10000' } } } })
+    }
+    return failed()
+  })
+  const { body: listed } = await get(ROUTE + 'token/' + BONK)
+  assert.equal(listed.identity.status, 'LISTED')
+  assert.equal(listed.priceUsd, 0.00002)
+  const { body: other } = await get(ROUTE + 'token/' + USDC)
+  assert.equal(other.identity.status, 'DIFFERENT_MINT')
+  assert.equal(other.identity.matches[0].mint, BONK)
+  assert.equal(other.riskLevel, 'CAUTION')
+  assert.equal(other.mint, USDC)
+  assert.equal(other.topPools[0].mint, USDC)
+  assert.equal(other.priceUsd, 0.00001)
+  assert.equal(listings, 1)
+})
+
+test('an incomplete secondary report cannot clear missing checks', async t => {
+  const get = await serve(t, url => {
+    if (url.hostname === 'api.rugcheck.xyz') return json({
+      mint: BONK, token: { isInitialized: true, mintAuthority: null }, topHolders: [],
+    })
+    if (url.hostname === 'api.geckoterminal.com') return json({ data: token(BONK, { total_reserve_in_usd: 50000 }) })
+    return failed()
+  })
+  const { body } = await get(ROUTE + 'token/' + BONK)
+  assert.equal(body.authoritiesVerified, false)
+  assert.equal(body.top10HolderPct, null)
+  assert.notEqual(body.riskLevel, 'SAFE')
+})
+
 test('Jupiter quotes and non-executable spot estimates both use token base units', async t => {
   let now = 0
   const get = await serve(t, url => {
