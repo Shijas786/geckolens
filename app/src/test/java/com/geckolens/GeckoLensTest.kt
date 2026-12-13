@@ -26,6 +26,15 @@ class GeckoLensTest {
     }
 
     @Test
+    fun scaledToken2022BalancesUseTheUiAmount() {
+        val spyx = Holding(USDC_MINT, "1000000", 6, "SPYx", "LISTED", false, 600.0, uiAmount = 1.05)
+        val asset = walletAssets(null, null, Sweep("owner", listOf(spyx), 1, false)).single()
+        assertEquals("1.05", asset.units)
+        assertEquals(630.0, requireNotNull(asset.value).toDouble(), 1e-9)
+        assertEquals("1", spyx.units)
+    }
+
+    @Test
     fun unavailableAndUnlistedBalancesAreNotWorthZero() {
         val spoof = Holding(USDC_MINT, "1000000", 6, "SKR", "DIFFERENT_MINT", false, 500.0)
         val assets = walletAssets(SeekerStatus(0.0, false, true, 1.5, "Standard"), null,

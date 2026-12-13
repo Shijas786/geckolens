@@ -57,8 +57,10 @@ data class SeekerStatus(val solBalance: Double, val hasSgt: Boolean, val hasSkr:
 data class WalletMarket(val price: Double, val change: Double?)
 data class WalletPrices(val sol: WalletMarket?, val skr: WalletMarket?)
 data class Holding(val mint: String, val amount: String, val decimals: Int, val symbol: String,
-                   val status: String, val frozen: Boolean, val priceUsd: Double? = null, val imageUrl: String? = null) {
+                   val status: String, val frozen: Boolean, val priceUsd: Double? = null, val imageUrl: String? = null,
+                   val uiAmount: Double? = null) {
     val units get() = amount.toBigDecimal().movePointLeft(decimals).stripTrailingZeros().toPlainString()
+    val displayUnits get() = uiAmount?.takeIf { it.isFinite() && it > 0 }?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: units
 }
 data class Sweep(val owner: String, val holdings: List<Holding>, val total: Int, val stale: Boolean)
 
@@ -79,13 +81,13 @@ internal fun walletAssets(status: SeekerStatus?, prices: WalletPrices?, sweep: S
         add(WalletAsset(SOL_MINT, "SOL", status.solBalance.toBigDecimal().stripTrailingZeros().toPlainString(),
             prices?.sol?.price, prices?.sol?.change, "https://assets.coingecko.com/coins/images/21629/small/solana.jpg"))
         val skr = tokens.find { it.mint == SKR_MINT }
-        add(WalletAsset(SKR_MINT, "SKR", skr?.units ?: status.skrBalance.toBigDecimal().stripTrailingZeros().toPlainString(),
+        add(WalletAsset(SKR_MINT, "SKR", skr?.displayUnits ?: status.skrBalance.toBigDecimal().stripTrailingZeros().toPlainString(),
             prices?.skr?.price ?: skr?.priceUsd, prices?.skr?.change,
             "https://assets.coingecko.com/coins/images/70974/small/seeker-logo.jpg", skr))
     }
     for (token in tokens) {
         if (status != null && token.mint == SKR_MINT) continue
-        add(WalletAsset(token.mint, token.symbol, token.units, token.priceUsd?.takeIf { token.status == "LISTED" },
+        add(WalletAsset(token.mint, token.symbol, token.displayUnits, token.priceUsd?.takeIf { token.status == "LISTED" },
             null, token.imageUrl, token))
     }
 }

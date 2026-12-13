@@ -20,15 +20,16 @@ test('sweep aggregates raw amounts per mint and flags a namesake, not the listed
       token(other, { symbol: 'Bonk', price_usd: '20' }), token(BONK, { price_usd: '0.00004' }),
     ] })
     const [, { programId }] = JSON.parse(options.body).params
-    const account = (mint, amount, decimals = 5) => ({ account: { owner: programId, data: { parsed: { info: {
-      owner: POOL, mint, tokenAmount: { amount, decimals }, state: 'initialized',
+    const account = (mint, amount, decimals = 5, uiAmountString) => ({ account: { owner: programId, data: { parsed: { info: {
+      owner: POOL, mint, tokenAmount: { amount, decimals, uiAmountString }, state: 'initialized',
     } } } } })
-    return rpc(programId === TOKEN_2022 ? [account(other, '32'), account(SGT, '1', 0)] :
+    return rpc(programId === TOKEN_2022 ? [account(other, '32', 5, '0.0016'), account(SGT, '1', 0)] :
       [account(BONK, '9007199254740992'), account(BONK, '3'), account(USDC, '0')])
   })
   const { body } = await get(ROUTE+'wallet/'+POOL+'/sweep')
   assert.equal(body.total, 2)
   assert.deepEqual(body.holdings.map(h => h.priceUsd), [null, 0.00004])
+  assert.deepEqual(body.holdings.map(h => h.uiAmount), [0.0016, null])
   assert.deepEqual(body.holdings.map(h => [h.mint, h.status, h.amount]),
     [[other, 'DIFFERENT_MINT', '32'], [BONK, 'LISTED', '9007199254740995']])
 })

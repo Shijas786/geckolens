@@ -521,7 +521,9 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
           const old = balances.get(info.mint)
           const total = (old?.amount ?? 0n) + amount
           if (total > U64_MAX || (old && old.decimals !== decimals)) throw new ApiError(503, 'Invalid token balance.')
-          balances.set(info.mint, { amount: total, decimals, frozen: old?.frozen === true || info.state === 'frozen' })
+          const ui = Number(info.tokenAmount.uiAmountString)
+          balances.set(info.mint, { amount: total, decimals, ui: (old?.ui ?? 0) + (Number.isFinite(ui) ? ui : NaN),
+            frozen: old?.frozen === true || info.state === 'frozen' })
         }
       }
       if (!balances.size) return { owner, total: 0, holdings: [] }
@@ -539,7 +541,8 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
         }
       }
       const holdings = await Promise.all(mints.map(async mint => {
-        const { amount, decimals, frozen } = balances.get(mint)
+        const { amount, decimals, ui, frozen } = balances.get(mint)
+        const raw = Number(amount) / 10 ** decimals
         const market = markets.get(mint)
         const symbol = market?.symbol
         const ticker = typeof symbol === 'string' ? symbol.trim() : ''
@@ -547,6 +550,7 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
         const listed = identity.status === 'LISTED'
         const price = numberOrNull(market?.price_usd)
         return { mint, amount: amount.toString(), decimals, frozen,
+          uiAmount: ui > 0 && Math.abs(ui - raw) > raw * 1e-9 ? ui : null,
           priceUsd: listed && price > 0 ? price : null,
           imageUrl: market?.image_url ?? null,
           symbol: listed ? identity.matches[0].symbol : ticker.slice(0, 20) || 'Unknown',

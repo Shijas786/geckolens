@@ -40,7 +40,7 @@ class GeckoLensApi(
         require(getString("owner") == address)
         Sweep(address, getJSONArray("holdings").objects {
             Holding(getString("mint"), getString("amount"), getInt("decimals"), getString("symbol"),
-                getString("status"), getBoolean("frozen"), number("priceUsd")?.takeIf { it > 0 }, logoUrl())
+                getString("status"), getBoolean("frozen"), number("priceUsd")?.takeIf { it > 0 }, logoUrl(), number("uiAmount"))
         }, getInt("total"), optBoolean("stale"))
     }
     suspend fun quote(input: String, output: String, amount: String) =
