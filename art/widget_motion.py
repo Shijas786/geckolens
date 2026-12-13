@@ -7,7 +7,8 @@ for rank, size in [('pip', 160), ('tide', 112)]:
     rows = ['<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"',
             '    android:layout_width="match_parent" android:layout_height="match_parent"',
             '    android:importantForAccessibility="noHideDescendants" android:autoStart="true" android:flipInterval="150">']
-    for animation in ('idle', 'wave'):
+    sequence = ('idle', 'wink', 'dance', 'wave') if rank == 'pip' else ('bubble', 'idle', 'wave')
+    for animation in sequence:
         with Image.open(res / 'raw' / f'{rank}_{animation}.webp') as clip:
             for i in range(0, clip.n_frames, 3):
                 clip.seek(i)

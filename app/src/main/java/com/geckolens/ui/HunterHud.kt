@@ -101,9 +101,14 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
         val equipped = LocalHunterRank.current
         var preview by remember(progress.rank) { mutableStateOf(equipped) }
         var greetings by remember { mutableIntStateOf(0) }
+        val emotes = remember { listOf(Pose.WAVE, Pose.WINK, Pose.BUBBLE, Pose.DANCE, Pose.ALERT) }
         fun play() {
-            FeedbackEngine.react(context, FeedbackEngine.Reaction.CHEER)
-            greetings++
+            greetings = (greetings + 1) % emotes.size
+            FeedbackEngine.react(context, when (emotes[greetings]) {
+                Pose.BUBBLE -> FeedbackEngine.Reaction.CURIOUS
+                Pose.ALERT -> FeedbackEngine.Reaction.WARNING
+                else -> FeedbackEngine.Reaction.CHEER
+            })
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -112,12 +117,12 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
                     Display("Pip collection", 22)
                     Text("${progress.xp} XP  ·  ${progress.scannedCount} audits", color = Muted)
                     Spacer(Modifier.height(8.dp))
-                    Text("Tap Pip to play. Pick a rank to try its colors.",
+                    Text("Tap Pip for another emote. Pick a rank to try its colors.",
                         color = Ink, style = MaterialTheme.typography.bodySmall)
                 }
                 Crossfade(preview, animationSpec = tween(225), label = "Rank preview") { rank ->
                     Pip(Modifier.size(110.dp).clickable(onClickLabel = "Play with Pip") { play() },
-                        rank = rank, reaction = Pose.WAVE, trigger = greetings)
+                        rank = rank, reaction = emotes[greetings], trigger = greetings)
                 }
             }
             HunterRank.entries.forEach { rank ->
@@ -200,9 +205,11 @@ internal fun RewardPill(progress: HunterProgress, modifier: Modifier = Modifier)
     var previous by remember { mutableStateOf(progress.rank) }
     var visible by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var promoted by remember { mutableStateOf(false) }
     LaunchedEffect(progress.xp) {
         val reward = progress.reward ?: return@LaunchedEffect
-        message = if (progress.rank != previous) "${progress.rank.label} unlocked!  +${reward.xp} XP" else "+${reward.xp} XP"
+        promoted = progress.rank > previous
+        message = if (promoted) "${progress.rank.label} unlocked!  +${reward.xp} XP" else "+${reward.xp} XP"
         previous = progress.rank
         visible = true
         delay(1900)
@@ -224,7 +231,8 @@ internal fun RewardPill(progress: HunterProgress, modifier: Modifier = Modifier)
             }
             Row(Modifier.background(CautionAmber, CircleShape).padding(horizontal = 15.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Stars, null, Modifier.size(20.dp), tint = Obsidian)
+                if (promoted) Pip(Modifier.size(50.dp), rank = progress.rank, reaction = Pose.DANCE)
+                else Icon(Icons.Outlined.Stars, null, Modifier.size(20.dp), tint = Obsidian)
                 Text("  $message", color = Obsidian, fontWeight = FontWeight.Black)
             }
         }

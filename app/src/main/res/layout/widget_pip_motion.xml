@@ -31,6 +31,28 @@
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_idle_81"/>
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_idle_84"/>
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_idle_87"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_00"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_03"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_06"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_09"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_12"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_15"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_18"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_21"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_24"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wink_27"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_00"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_03"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_06"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_09"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_12"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_15"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_18"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_21"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_24"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_27"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_30"/>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_dance_33"/>
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wave_00"/>
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wave_03"/>
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_pip_wave_06"/>

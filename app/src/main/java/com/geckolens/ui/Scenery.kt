@@ -59,13 +59,19 @@ internal fun Valley(modifier: Modifier = Modifier, content: @Composable BoxScope
 
 internal val LocalHunterRank = staticCompositionLocalOf { HunterRank.SCOUT }
 
-internal enum class Pose { IDLE, SCAN, WAVE, ALERT }
+internal enum class Pose(val duration: Long = 0) {
+    IDLE, SCAN, WAVE(1500), ALERT(1400), WINK(1500), BUBBLE(2100), DANCE(1800)
+}
 
 private val clips = mapOf(
-    HunterRank.SCOUT to intArrayOf(R.raw.pip_idle, R.raw.pip_scan, R.raw.pip_wave, R.raw.pip_alert),
-    HunterRank.TRACKER to intArrayOf(R.raw.tide_idle, R.raw.tide_scan, R.raw.tide_wave, R.raw.tide_alert),
-    HunterRank.RUG_HUNTER to intArrayOf(R.raw.dawn_idle, R.raw.dawn_scan, R.raw.dawn_wave, R.raw.dawn_alert),
-    HunterRank.APEX_SEEKER to intArrayOf(R.raw.nova_idle, R.raw.nova_scan, R.raw.nova_wave, R.raw.nova_alert),
+    HunterRank.SCOUT to intArrayOf(R.raw.pip_idle, R.raw.pip_scan, R.raw.pip_wave, R.raw.pip_alert,
+        R.raw.pip_wink, R.raw.pip_bubble, R.raw.pip_dance),
+    HunterRank.TRACKER to intArrayOf(R.raw.tide_idle, R.raw.tide_scan, R.raw.tide_wave, R.raw.tide_alert,
+        R.raw.tide_wink, R.raw.tide_bubble, R.raw.tide_dance),
+    HunterRank.RUG_HUNTER to intArrayOf(R.raw.dawn_idle, R.raw.dawn_scan, R.raw.dawn_wave, R.raw.dawn_alert,
+        R.raw.dawn_wink, R.raw.dawn_bubble, R.raw.dawn_dance),
+    HunterRank.APEX_SEEKER to intArrayOf(R.raw.nova_idle, R.raw.nova_scan, R.raw.nova_wave, R.raw.nova_alert,
+        R.raw.nova_wink, R.raw.nova_bubble, R.raw.nova_dance),
 )
 
 @Composable
@@ -82,7 +88,7 @@ internal fun Pip(
     var playing by remember(trigger, reaction) { mutableStateOf(reaction) }
     LaunchedEffect(trigger, reaction) {
         if (reaction != null) {
-            delay(if (reaction == Pose.WAVE) 1500 else 1400)
+            delay(reaction.duration)
             playing = null
         }
     }

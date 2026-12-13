@@ -111,7 +111,7 @@ red='d52d32'
 gold='ffac20'
 white='fffdef'
 def gecko(blink=False,turn=0,*,pitch=0,tilt=0,look=0,lift=0,breath=0,tail=0,wind=0,
-          wave=0,wrist=0,surprise=0,palettes=None):
+          wave=0,wrist=0,surprise=0,wink=False,thumb=0,stretch=0,step=0,palettes=None):
     s=Stage(540 if palettes else 960,6)
     E,T=s.egg,s.tube
     # Curled tail
@@ -127,22 +127,28 @@ def gecko(blink=False,turn=0,*,pitch=0,tilt=0,look=0,lift=0,breath=0,tail=0,wind
     E((.1,-1.31,0),(1.13+.06*breath,1.23,1.1),green)
     E((-.24,-1.35,.4),(.92+.05*breath,1.06+.06*breath,.83+.06*breath),belly)
     for sign in [-1,1]:
+        s.pose((sign*.13*abs(step),.44*max(0,sign*step),.16*abs(step)))
         E((sign*.87,-1.95,.03),(.53,.56,.76),green)
         E((sign*.86-.16,-2.37,.59),(.55,.31,.71),lime)
         for i in range(3):
             E((sign*.87-.5+i*.27,-2.43,1.11-.085*abs(i-1)),(.17,.2,.25),lime)
+    s.pose((0,0,0))
     # Scarf and two trailing ribbons
     T([(.65,-.56,-.15,.29),(1.27,-.29,-.44,.24),(1.72,.06+.13*wind,-.53,.2),(2.33,.16+.22*wind,-.59,.13),(2.56,.47+.42*wind,-.74,.02)],coral)
     T([(.93,-.53,-.3,.23),(1.5,-.33,-.59,.19),(2.23,-.38+.09*wind,-.68,.1),(2.42,-.22+.15*wind,-.74,.01)],red)
     for sign in [-1,1]:
         w=wave if sign<0 else 0
-        elbow=np.array((sign*1.05-.08+sign*.045*breath-.55*w,-1.38+.08*breath+.34*w,.76+.49*w))
-        forearm=rot(z=-124*w+wrist*w)
+        reach=stretch+.78*max(0,step*sign)
+        elbow=np.array((sign*1.05-.08+sign*.045*breath-.55*w+sign*.88*reach,-1.38+.08*breath+.34*w+.76*reach,.76+.49*w+.42*reach))
+        forearm=rot(z=-124*w+wrist*w+sign*104*reach)
         hand=elbow+forearm@np.array((-.23*sign-.17,-.24,.36))
         T([(sign*.84,-.93,.26,.34),(*elbow,.31),(*hand,.27)],green)
         for i in [-1,0,1]:
             finger=hand+forearm@np.array((-.03+.16*i,-.11+.05*abs(i)-.12*w,.14-.04*abs(i)))
             E(finger,(.105,.17,.13),lime,r=forearm)
+        if thumb and sign<0:
+            T([(*hand,.23),(*(hand+[-.16,.2*thumb,.16]),.16),
+               (*(hand+[-.17,.55*thumb,.18]),.125)],lime)
     s.pose((0,.06*breath,0))
     E((.05,-.67,.1),(1.25,.45,1.21),red,r=rot(z=7))
     E((0,-.52,.12),(1.33,.46,1.26),coral,r=rot(z=3))
@@ -159,7 +165,7 @@ def gecko(blink=False,turn=0,*,pitch=0,tilt=0,look=0,lift=0,breath=0,tail=0,wind
         x=side*1.07
         E((x,.58,.38),(.92,.99,.98),lime)
         E((x,.48,1.1),(.77,.84,.5),green)
-        if not blink:
+        if not blink and not (wink and side<0):
             E((x,.46,1.17),(.702,.755,.52),white)
             pupil=x+look
             E((pupil-.08,.47+lift,1.47),(.524,.62,.32),'205456',.45)
