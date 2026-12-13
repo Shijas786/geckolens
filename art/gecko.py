@@ -219,5 +219,19 @@ def icons():
     E((.56,-.34,2.08),.196,'7afbf3')
     s.render('scope',256)
 
+def radar():
+    s = Stage(420)
+    s.pose((0, 0, 0), rot(9, -14, -6))
+    s.egg((0, 0, -.24), (2.76, 2.76, .59), '2649ae', .44)
+    s.egg((0, 0, .05), (2.53, 2.53, .47), '053566', .36)
+    for r, z, w, color in [(2.46,.18,.25,'3ae0ff'), (1.61,.43,.088,'23b6c8'), (.85,.52,.072,'6fffe0')]:
+        s.tube([(r*np.cos(a), r*np.sin(a), z, w) for a in np.linspace(0, np.pi*2, 60)], color, .36)
+    s.tube([(0, 0, .69, .19), (1.38, 1.48, .68, .13)], 'cbff56')
+    s.egg((0, 0, .8), .36, 'daff67')
+    s.egg((1.4, 1.49, .75), .43, 'ffe445')
+    s.egg((-1.34, -.54, .68), .31, '96ff59')
+    s.render('radar', 192)
+
 if __name__=='__main__':
     icons()
+    radar()

@@ -13,6 +13,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -36,7 +38,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -59,11 +62,11 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    RADAR("Radar", Icons.Outlined.Radar),
-    LENS("Lens", Icons.Outlined.CenterFocusStrong),
-    RWA("RWA", Icons.Outlined.AccountBalance),
-    WALLET("Wallet", Icons.Outlined.AccountBalanceWallet),
+private enum class Tab(val label: String, val art: Int, val tint: Color) {
+    RADAR("Radar", R.drawable.radar, Color(0xFF69ECFF)),
+    LENS("Lens", R.drawable.scope, GeckoLime),
+    RWA("RWA", R.drawable.treasure, CautionAmber),
+    WALLET("Wallet", R.drawable.satchel, Color(0xFFC8ADFF)),
 }
 
 @Composable
@@ -139,24 +142,35 @@ fun GeckoLensScreen(host: ComponentActivity, model: MainViewModel) {
 private fun Dock(selected: Tab, choose: (Tab) -> Unit) {
     Column(Modifier.background(Color(0xFF191929)).navigationBarsPadding()) {
         HorizontalDivider(color = Border)
-        Row(Modifier.fillMaxWidth().height(68.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().selectableGroup().heightIn(min = 78.dp),
+            verticalAlignment = Alignment.CenterVertically) {
             Tab.entries.forEach { tab ->
                 val active = tab == selected
                 val pop = animateFloatAsState(if (active) 1f else 0f,
                     spring(dampingRatio = .53f, stiffness = 350f), label = "Dock bounce")
-                val color = if (active) GeckoLime else Muted
-                Column(Modifier.weight(1f).fillMaxHeight()
-                    .selectable(selected = active, role = Role.Tab, onClick = { choose(tab) }),
+                Column(Modifier.weight(1f)
+                    .selectable(selected = active, role = Role.Tab, onClick = { choose(tab) })
+                    .padding(bottom = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.width(28.dp).height(3.dp).background(if (active) GeckoLime else Color.Transparent, CircleShape))
-                    Spacer(Modifier.height(10.dp))
-                    Icon(tab.icon, null, Modifier.size(23.dp).graphicsLayer {
-                        scaleX = 1f + pop.value * .1f
-                        scaleY = scaleX
-                        translationY = -2.dp.toPx() * pop.value
-                    }, tint = color)
-                    Spacer(Modifier.height(3.dp))
-                    Text(tab.label, color = color, style = MaterialTheme.typography.labelMedium,
+                    Box(Modifier.fillMaxWidth().height(51.dp), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.matchParentSize()) {
+                            val t = pop.value.coerceIn(0f, 1f)
+                            drawRect(Brush.radialGradient(listOf(tab.tint.copy(alpha = .34f * t), Color.Transparent),
+                                center, size.height * .86f))
+                            val width = 32.dp.toPx() * t
+                            drawRoundRect(tab.tint, Offset(center.x - width / 2, 0f), Size(width, 3.dp.toPx()),
+                                androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+                        }
+                        Image(painterResource(tab.art), null, Modifier.size(36.dp).graphicsLayer {
+                            val t = pop.value
+                            alpha = .80f + .2f * t.coerceIn(0f, 1f)
+                            scaleX = 1f + t * .23f
+                            scaleY = scaleX
+                            translationY = (2f - 3f * t).dp.toPx()
+                            rotationZ = 36f * t * (1f - t)
+                        })
+                    }
+                    Text(tab.label, color = if (active) tab.tint else Muted, style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                 }
             }
