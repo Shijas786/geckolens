@@ -59,7 +59,7 @@ val Audit.permissions get() = if (authoritiesVerified) "${mintAuthority ?: "-"}:
 
 fun Audit.watchAlert(): PriceAlert? {
     if (stale) return null
-    val baseline = liquidity?.takeIf { it > 0 && topPool != null } ?: 0.0
+    val baseline = topPool?.liquidity?.takeIf { it > 0 } ?: 0.0
     if (baseline == 0.0 && permissions == null) return null
     return PriceAlert(mint, symbol, baseline, AlertMetric.WATCH, permissions = permissions,
         pool = topPool?.address, source = source)
@@ -71,9 +71,10 @@ fun PriceAlert.changes(audit: Audit) = buildList {
         if (permissions.substringBefore(':') != audit.permissions?.substringBefore(':')) add("Mint authority changed")
         if (permissions.substringAfter(':') != audit.permissions?.substringAfter(':')) add("Freeze authority changed")
     }
+    val reserve = audit.topPool?.liquidity
     if (target > 0 && pool != null && pool == audit.topPool?.address && source == audit.source &&
-        audit.liquidity != null && audit.liquidity <= target * .8) {
-        add("Liquidity down ${((1 - audit.liquidity / target) * 100).toInt().coerceAtLeast(20)}%")
+        reserve != null && reserve <= target * .8) {
+        add("Liquidity down ${((1 - reserve / target) * 100).toInt().coerceAtLeast(20)}%")
     }
 }
 
