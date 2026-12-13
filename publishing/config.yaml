@@ -1,0 +1,28 @@
+# Legacy manifest format; the current CLI accepts a signed APK via the Publisher Portal.
+publisher:
+  name: Shijas786
+  address: ""
+  website: https://geckolens.app
+  email: shijas83@gmail.com
+app:
+  name: GeckoLens
+  address: ""
+  android_package: com.geckolens
+  urls:
+    website: https://geckolens.app
+release:
+  address: ""
+  files:
+    - purpose: install
+      uri: ../app/build/outputs/apk/release/app-release.apk
+  catalog:
+    en-US:
+      name: GeckoLens
+      short_description: Audit Solana tokens before you act.
+      long_description: Discover new and trending Solana pools, inspect on-chain risk,
+        compare tokenized real-world assets, and review quotes with Seeker Connect.
+      new_in_version: First release with Solana pool discovery, risk audits,
+        real-world asset comparisons, and wallet and alert tools.
+solana_mobile_dapp_publisher_portal:
+  testing_instructions: Open Lens and tap BONK to sample an audit without connecting a wallet.
+    Open Wallet and select Test Alert Now to verify notifications.

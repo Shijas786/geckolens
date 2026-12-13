@@ -1,0 +1,68 @@
+package com.geckolens
+
+import com.geckolens.data.*
+import com.geckolens.util.parseMint
+import com.geckolens.util.solanaPayUri
+import org.json.JSONException
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class GeckoLensTest {
+    @Test
+    fun walletProofExtractsTheSignatureAndRejectsUnexpectedMessageBytes() {
+        val message = "GeckoLens".encodeToByteArray()
+        val signature = ByteArray(64) { it.toByte() }
+        assertArrayEquals(signature, extractWalletSignature(message, message + signature))
+        assertArrayEquals(signature, extractWalletSignature(message, signature))
+        assertNull(extractWalletSignature(message, "Different".encodeToByteArray() + signature))
+        assertNull(extractWalletSignature(message, ByteArray(0)))
+    }
+
+    @Test
+    fun qrInputAcceptsMintsButDoesNotMistakePaymentRecipientForAMint() {
+        assertEquals(SOL_MINT, parseMint("  $SOL_MINT  "))
+        assertEquals(SOL_MINT, parseMint("solana:recipient?amount=2&spl-token=$SOL_MINT"))
+        assertNull(parseMint("solana:$SOL_MINT?amount=2"))
+        assertNull(parseMint("https://example.com/$SOL_MINT"))
+        assertNull(parseMint(""))
+        assertNull(parseMint("1".repeat(44)))
+    }
+
+    @Test
+    fun solanaPayRoundsToLamportsAndRejectsMissingOrInvalidInputs() {
+        val recipient = "11111111111111111111111111111111"
+        assertEquals("solana:$recipient?amount=0.333333333&label=GeckoLens&message=Payment%20request%3A%201%20EUR",
+            solanaPayUri(recipient, "1", 3.0, "EUR"))
+        assertNull(solanaPayUri("", "1", 3.0, "EUR"))
+        assertNull(solanaPayUri(recipient, "-1", 3.0, "EUR"))
+        assertNull(solanaPayUri(recipient, "1", Double.NaN, "EUR"))
+    }
+
+    @Test
+    fun poolDecodingPreservesUnknownMarketValuesAndEmptyResults() {
+        assertTrue(pools("[]").isEmpty())
+        val pool = pools("""[{"poolAddress":"pool","mint":"$SOL_MINT","symbol":"SOL","priceUsd":42.5,"liquidityUsd":null,"buys24h":0}]""").single()
+        assertEquals("SOL", pool.symbol)
+        assertEquals(42.5, pool.price)
+        assertEquals(0, pool.buys)
+        assertNull(pool.liquidity)
+        assertThrows(JSONException::class.java) { pools("{}") }
+    }
+
+    @Test
+    fun alertsDoNotTreatUnknownPricesAsZero() {
+        val audit = parseAudit(JSONObject("""{
+            "mint":"$SOL_MINT","symbol":"SOL","name":"Solana","priceUsd":100,
+            "liquidityUsd":50,"safetyScore":74,"riskLevel":"CAUTION","riskFactors":[],
+            "authoritiesVerified":false,"ohlcv":[],"recentTrades":[]
+        }"""))
+        val alert = PriceAlert(SOL_MINT, "SOL", 100.0, AlertMetric.PRICE_ABOVE)
+        assertEquals(RiskLevel.CAUTION, audit.risk)
+        assertNull(audit.topHolders)
+        assertTrue(matchesAlert(alert, audit))
+        assertFalse(matchesAlert(alert, audit.copy(price = null)))
+        assertFalse(matchesAlert(alert.copy(target = 101.0), audit))
+        assertTrue(matchesAlert(alert.copy(metric = AlertMetric.LIQUIDITY_BELOW), audit))
+    }
+}

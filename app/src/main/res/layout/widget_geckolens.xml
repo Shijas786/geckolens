@@ -1,0 +1,27 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:padding="12dp"
+    android:background="@drawable/widget_background">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="GECKOLENS · RADAR" android:textColor="#14F195" android:textSize="11sp"
+        android:includeFontPadding="false" android:letterSpacing="0.12" />
+    <TextView android:id="@+id/widget_symbol" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#F1F5FD" android:textStyle="bold" android:textSize="14sp" android:maxLines="1"
+        android:includeFontPadding="false" android:ellipsize="end" />
+    <TextView android:id="@+id/widget_price" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="#F1F5FD" android:textStyle="bold" android:textSize="22sp" android:maxLines="1"
+        android:includeFontPadding="false" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/widget_change" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill" android:paddingHorizontal="7dp" android:paddingVertical="2dp"
+            android:textColor="#A1AFC2" android:textSize="11sp" android:maxLines="1" android:includeFontPadding="false" />
+        <TextView android:id="@+id/widget_score" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="5dp" android:background="@drawable/widget_pill" android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp" android:textColor="#A1AFC2" android:textSize="11sp"
+            android:maxLines="1" android:includeFontPadding="false" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_attribution" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:textColor="#8DC63F" android:textSize="11sp"
+        android:maxLines="1" android:includeFontPadding="false" />
+</LinearLayout>

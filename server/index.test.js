@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { test } from 'node:test'
+import { createApp } from './index.js'
+
+const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+const SOL = 'So11111111111111111111111111111111111111112'
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const USDY = 'A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6'
+const POOL = 'AGXrswVDRoUf62UX9voTXv6TCGw6fBUEwDpyUd9YdZfD'
+const SGT = '5mXbkqKz883aufhAsx3p5Z1NcvD2ppZbdTTznM6oUKLj'
+const GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
+const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+const ATTRIBUTION = 'Powered by CoinGecko API'
+const ROUTE = '/api/solana/'
+const json = (data, status = 200) => Response.json(data, { status })
+const rpc = value => json({ result: { value } })
+const failed = () => json({}, 429)
+const relation = mint => ({ id: 'solana_' + mint })
+const quoteQuery = `inputMint=${SOL}&outputMint=${USDC}&amount=10000000`
+const token = (mint, attrs = {}, pools = []) => ({
+  attributes: { address: mint, name: 'Token', symbol: 'TKN', decimals: 6, ...attrs },
+  relationships: { top_pools: { data: pools.map(relation) } },
+})
+const pool = mint => ({
+  id: 'solana_' + POOL,
+  attributes: {
+    address: POOL, reserve_in_usd: '100000', base_token_price_usd: '1.15',
+    price_change_percentage: { h24: '0.5' }, volume_usd: { h24: '150' },
+    transactions: { h24: { buys: 3, sells: 5 } },
+  },
+  relationships: { base_token: { data: relation(mint) }, dex: { data: { id: 'orca' } } },
+})
+
+async function serve(t, fetchImpl, options) {
+  const server = createApp({ fetchImpl, ...options }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  return async path => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`)
+    return { response, body: await response.json() }
+  }
+}
+
+test('health, discovery, search, and cache freshness during an upstream outage', async t => {
+  let now = 0
+  let fail = false
+  let requests = 0
+  const get = await serve(t, url => {
+    requests++
+    if (fail) return failed()
+    if (url.pathname.endsWith('/search/pools')) {
+      assert.equal(url.searchParams.get('query'), 'rare & new')
+      assert.equal(url.searchParams.get('network'), 'solana')
+      return json({ data: [] })
+    }
+    assert.match(url.pathname, /\/(trending_pools|new_pools)$/)
+    assert.equal(url.searchParams.get('include'), 'base_token,quote_token,dex')
+    return json({
+      data: [pool(BONK), { ...pool(BONK), id: 'eth_pool' }],
+      included: [{ ...relation(BONK), attributes: { name: 'Bonk', symbol: 'BONK', image_url: 'https://example.com/bonk' } }],
+    })
+  }, { now: () => now })
+  assert.deepEqual((await get('/health')).body, { ok: true, attribution: ATTRIBUTION })
+  const concurrent = await Promise.all([get(ROUTE + 'trending'), get(ROUTE + 'trending')])
+  assert.equal(requests, 1)
+  const [first] = concurrent
+  assert.equal(first.response.headers.get('X-Geckolens-Cache'), 'MISS')
+  assert.deepEqual(first.body, [{
+    poolAddress: POOL, mint: BONK, symbol: 'BONK', name: 'Bonk', imageUrl: 'https://example.com/bonk',
+    priceUsd: 1.15, priceChange24h: 0.5, volume24h: 150, liquidityUsd: 100000, fdvUsd: null,
+    buys24h: 3, sells24h: 5, poolCreatedAt: null, dexName: 'orca', attribution: ATTRIBUTION,
+  }])
+  assert.deepEqual((await get(ROUTE + 'new-pools')).body, first.body)
+  assert.deepEqual((await get(ROUTE + 'search?q=rare%20%26%20new')).body, [])
+  assert.equal((await get(ROUTE + 'search?q=%20')).response.status, 400)
+  assert.equal((await get(ROUTE + 'search?q=a&q=b')).response.status, 400)
+  now = 29_999
+  assert.equal((await get(ROUTE + 'trending')).response.headers.get('X-Geckolens-Cache'), 'HIT')
+  assert.equal(requests, 3)
+  fail = true
+  now = 30_000
+  const stale = await get(ROUTE + 'trending')
+  assert.equal(stale.response.headers.get('X-Geckolens-Cache'), 'STALE')
+  assert.deepEqual(stale.body, first.body)
+  now = 600_000
+  assert.equal((await get(ROUTE + 'trending')).response.status, 503)
+})
+
+test('RWA and fiat prices use live feeds; Pro credentials are never passed to public fallback', async t => {
+  let hasReference = true
+  const get = await serve(t, (url, options) => {
+    if (url.hostname === 'pro-api.coingecko.com') {
+      assert.equal(options.headers['x-cg-pro-api-key'], 'test-key')
+      if (url.pathname.includes('/tokens/')) assert.match(url.pathname, /^\/api\/v3\/onchain\//)
+      return failed()
+    }
+    assert.equal(options.headers, undefined)
+    if (url.hostname === 'api.geckoterminal.com') {
+      assert.match(url.pathname, new RegExp('/tokens/multi/' + USDY))
+      return json({ data: [token(USDY, { price_usd: '1.2', total_reserve_in_usd: '50000' }, [POOL])], included: [pool(USDY)] })
+    }
+    if (url.searchParams.get('ids') === 'solana,usd-coin') {
+      const rates = Object.fromEntries(url.searchParams.get('vs_currencies').split(',').map(code => [code, 1]))
+      return json({ solana: rates, 'usd-coin': rates })
+    }
+    return hasReference ? json({ 'ondo-us-dollar-yield': { usd: 1.1 } }) : failed()
+  }, { apiKey: 'test-key', now: () => hasReference ? 0 : 31_000 })
+  const { body: [asset] } = await get(ROUTE + 'rwa')
+  assert.deepEqual({ ...asset, spreadPct: Math.round(asset.spreadPct * 100) / 100 }, {
+    symbol: 'TKN', name: 'Token', mint: USDY, category: 'Treasury', priceUsd: 1.2,
+    referencePriceUsd: 1.1, spreadPct: 9.09, priceChange24h: 0.5, liquidityUsd: 50000, attribution: ATTRIBUTION,
+  })
+  assert.deepEqual((await get(ROUTE + 'fiat-rates')).body.solana, { usd: 1, eur: 1, inr: 1, gbp: 1, jpy: 1 })
+  hasReference = false
+  const { body: [withoutReference] } = await get(ROUTE + 'rwa')
+  assert.equal(withoutReference.referencePriceUsd, null)
+  assert.equal(withoutReference.spreadPct, null)
+  const getEmpty = await serve(t, url => json(url.pathname.includes('/tokens/') ? { data: [] } : {}))
+  assert.deepEqual((await getEmpty(ROUTE + 'rwa')).body, [])
+  assert.equal((await getEmpty(ROUTE + 'fiat-rates')).response.status, 503)
+})
+
+test('token audit uses pool evidence and distinguishes unknown authority from revoked authority', async t => {
+  let now = 0
+  const get = await serve(t, (url, options) => {
+    if (options.body) {
+      const { method, params } = JSON.parse(options.body)
+      assert.equal(params[0], BONK)
+      if (now > 0) return failed()
+      if (method === 'getTokenLargestAccounts') return rpc(Array.from({ length: 11 }, () => ({ amount: '550' })))
+      assert.equal(method, 'getAccountInfo')
+      assert.deepEqual(params[1], { encoding: 'jsonParsed' })
+      return rpc({ data: { parsed: { type: 'mint', info: { mintAuthority: null, freezeAuthority: null, supply: '10000' } } } })
+    }
+    if (url.pathname.endsWith('/ohlcv/hour')) {
+      assert.equal(url.searchParams.get('limit'), '24')
+      assert.equal(url.searchParams.get('token'), BONK)
+      return json({ data: { attributes: { ohlcv_list: [[2, 2, 3, 1, 1, 10], [1, 1, 2, 0, 2, 20]] } } })
+    }
+    if (url.pathname.endsWith('/trades')) {
+      return json({ data: [{ attributes: { tx_hash: 'tx', kind: 'buy', block_timestamp: 'date',
+        volume_in_usd: '15', from_token_address: SOL, price_from_in_usd: '50', price_to_in_usd: '0.002' } }] })
+    }
+    if (url.pathname.endsWith('/' + USDC)) return json({}, 404)
+    assert.match(url.pathname, new RegExp('/tokens/' + BONK))
+    return json({ data: token(BONK, {}, now > 0 ? [] : [POOL]), included: [pool(BONK)] })
+  }, { now: () => now })
+  const { body } = await get(ROUTE + 'token/' + BONK)
+  assert.equal(body.top10HolderPct, 55)
+  assert.equal(body.authoritiesVerified, true)
+  assert.equal(body.safetyScore, 70)
+  assert.equal(body.riskLevel, 'CAUTION')
+  assert.match(body.riskFactors[0], /at least half/)
+  assert.deepEqual(body.ohlcv.map(candle => candle.timestamp), [1, 2])
+  assert.equal(body.recentTrades[0].priceUsd, 0.002)
+  assert.equal(body.topPools[0].buys24h, 3)
+  assert.equal(body.topPools[0].sells24h, 5)
+  now = 31_000
+  const { body: partial } = await get(ROUTE + 'token/' + BONK)
+  assert.equal(partial.mintAuthority, null)
+  assert.equal(partial.authoritiesVerified, false)
+  assert.equal(partial.top10HolderPct, null)
+  assert.equal(partial.riskLevel, 'HIGH_RISK')
+  assert.deepEqual(partial.topPools, [])
+  assert.deepEqual(partial.ohlcv, [])
+  assert.equal((await get(ROUTE + 'token/' + USDC)).response.status, 404)
+  assert.equal((await get(ROUTE + 'token/' + '1'.repeat(44))).response.status, 400)
+})
+
+test('Jupiter quotes and non-executable spot estimates both use token base units', async t => {
+  let now = 0
+  const get = await serve(t, url => {
+    if (url.hostname === 'lite-api.jup.ag') {
+      assert.equal(url.searchParams.get('amount'), '10000000')
+      return now === 0 ? json({ outAmount: '501000', routePlan: [{}] }) : failed()
+    }
+    assert.match(url.pathname, new RegExp('/tokens/multi/' + SOL + ',' + USDC))
+    return json({ data: [
+      token(SOL, { price_usd: '50', decimals: 9 }),
+      ...(now === 31_000 ? [token(USDC, { price_usd: '1', decimals: 6 })] : []),
+    ] })
+  }, { now: () => now })
+  const { body: jupiter } = await get(ROUTE + 'quote?' + quoteQuery)
+  assert.equal(jupiter.isEstimate, false)
+  assert.equal(jupiter.source, 'Jupiter')
+  now = 31_000
+  const { body: estimate } = await get(ROUTE + 'quote?' + quoteQuery)
+  assert.deepEqual(estimate, {
+    inAmount: '10000000', outAmount: '500000', inputMint: SOL, outputMint: USDC,
+    source: 'CoinGecko', isEstimate: true, attribution: ATTRIBUTION,
+  })
+  now = 62_000
+  assert.equal((await get(ROUTE + 'quote?' + quoteQuery)).response.status, 503)
+  assert.equal((await get(ROUTE + 'quote?' + quoteQuery.replace('10000000', '18446744073709551616'))).response.status, 400)
+})
+
+test('Seeker tier checks the on-chain mint group, not zero balances or SKR alone', async t => {
+  let now = 0
+  const account = (mint, amount, decimals) => ({ account: { data: { parsed: { info: { mint, tokenAmount: { amount, decimals } } } } } })
+  const get = await serve(t, (_url, options) => {
+    const { method, params } = JSON.parse(options.body)
+    if (now >= 93_000) return failed()
+    if (method === 'getBalance') return rpc(1_500_000_000)
+    if (method === 'getTokenAccountsByOwner') {
+      return rpc(params[1].programId ? [account(SGT, now < 62_000 ? '1' : '0', 0)]
+        : [account('SKR', '1250000', 6), account('SKR', '250000', 6)])
+    }
+    assert.equal(method, 'getMultipleAccounts')
+    assert.deepEqual(params[0], [SGT])
+    return rpc([{ owner: TOKEN_2022, data: { parsed: { type: 'mint', info: { extensions: [
+      { extension: 'tokenGroupMember', state: { mint: SGT, group: now === 0 ? GROUP : 'other' } },
+      { extension: 'metadataPointer', state: { metadataAddress: GROUP } },
+    ] } } } }])
+  }, { now: () => now })
+  const path = ROUTE + 'wallet/' + SOL + '/seeker'
+  const standard = { solBalance: 1.5, skrBalance: 1.5, hasSkrToken: true, hasSeekerGenesisToken: false, seekerTier: 'Standard' }
+  assert.deepEqual((await get(path)).body, { ...standard, hasSeekerGenesisToken: true, seekerTier: 'Seeker Verified' })
+  now = 31_000
+  assert.deepEqual((await get(path)).body, standard)
+  now = 62_000
+  assert.deepEqual((await get(path)).body, standard)
+  now = 93_000
+  assert.equal((await get(path)).response.status, 503)
+})

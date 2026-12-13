@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">GeckoLens</string>
+    <string name="widget_description">Live token risk and price</string>
+</resources>
