@@ -45,6 +45,11 @@ private fun usd(value: BigDecimal?): String = when {
     else -> String.format(Locale.US, "$%,.2f", value)
 }
 
+private fun signedUsd(value: Double): String {
+    val absolute = String.format(Locale.US, "$%,.2f", kotlin.math.abs(value))
+    return (if (value < 0) "-" else "+") + absolute
+}
+
 @Composable
 internal fun ConnectedWallet(
     address: String, host: ComponentActivity, model: MainViewModel, wallet: WalletUiState, show: (String) -> Unit,
@@ -80,7 +85,22 @@ internal fun ConnectedWallet(
         val partial = status == null || checked == null || checked.total > checked.holdings.size || values.size < assets.size
         val total = if (loading || values.isEmpty() || (partial && values.all { it.signum() == 0 })) null
             else values.reduce(BigDecimal::add)
-        BalanceCard(address, total, partial, loading, hidden, { hidden = !hidden }, { details = true })
+        val valued = assets.filter { it.value?.signum() == 1 }
+        var previousTotal = 0.0
+        var moveTotal = 0.0
+        valued.forEach { asset ->
+            val value = asset.value?.toDouble()
+            val change = asset.change
+            if (value != null && change != null && change.isFinite() && change > -100) {
+                val previous = value / (1 + change / 100)
+                previousTotal += previous
+                moveTotal += value - previous
+            }
+        }
+        val moveUsd = if (!loading && previousTotal > 0) moveTotal else null
+        val movePct = moveUsd?.let { it / previousTotal * 100 }
+        val movePartial = valued.any { it.change == null || it.change?.isFinite() != true || (it.change ?: 0.0) <= -100 }
+        BalanceCard(address, total, moveUsd, movePct, partial || movePartial, loading, hidden, { hidden = !hidden }, { details = true })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = {
                 model.signMessage(host, "GeckoLens wallet verification\nWallet: $address\nNonce: ${UUID.randomUUID()}\nThis message does not authorize a transaction.")
@@ -145,8 +165,8 @@ internal fun ConnectedWallet(
 }
 
 @Composable
-private fun BalanceCard(address: String, total: BigDecimal?, partial: Boolean, loading: Boolean,
-                        hidden: Boolean, toggle: () -> Unit, details: () -> Unit) {
+private fun BalanceCard(address: String, total: BigDecimal?, moveUsd: Double?, movePct: Double?, partial: Boolean,
+                        loading: Boolean, hidden: Boolean, toggle: () -> Unit, details: () -> Unit) {
     val shape = RoundedCornerShape(29.dp)
     Box(Modifier.fillMaxWidth().clip(shape)
         .background(Brush.linearGradient(listOf(Color(0xFF5637A0), Color(0xFF382268), Color(0xFF15384B))))
@@ -171,9 +191,13 @@ private fun BalanceCard(address: String, total: BigDecimal?, partial: Boolean, l
                     Text(amount, Modifier.animateContentSize(),
                         fontSize = when { amount.length < 10 -> 39.sp; amount.length < 14 -> 27.sp; else -> 19.sp },
                         fontWeight = FontWeight.Black, letterSpacing = (-1).sp, lineHeight = 44.sp)
+                    if (moveUsd != null && movePct != null) {
+                        Text(if (hidden) "24h ••••" else "24h ${signedUsd(moveUsd)} (${percent(movePct)})",
+                            color = changeColor(moveUsd), style = MaterialTheme.typography.labelLarge)
+                    }
                     Text(when {
                         loading -> "Updating balances…"
-                        partial -> "Priced assets only"
+                        partial -> "Estimated · some assets unavailable"
                         else -> "Solana mainnet"
                     }, color = Color(0xFFE6DBFF), style = MaterialTheme.typography.bodySmall)
                 }
@@ -199,7 +223,7 @@ private fun AssetRow(asset: WalletAsset, hidden: Boolean, open: () -> Unit) {
         TokenMark(asset.mint, asset.symbol, asset.image, Modifier.size(40.dp))
         Column(Modifier.weight(1.35f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(asset.symbol, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (asset.holding == null || asset.mint == SKR_MINT) {
+            if (asset.holding == null || asset.mint == SKR_MINT || asset.holding.status == "LISTED") {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(price(asset.price), color = Muted, style = MaterialTheme.typography.bodySmall)
                     asset.change?.let { Text(percent(it), color = changeColor(it), style = MaterialTheme.typography.bodySmall) }

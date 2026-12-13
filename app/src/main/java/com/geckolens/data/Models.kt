@@ -29,6 +29,11 @@ data class Candle(val timestamp: Long, val open: Double, val high: Double, val l
 data class Trade(val kind: String, val timestamp: String?, val price: Double?, val volume: Double?)
 data class MintMatch(val mint: String, val symbol: String, val name: String? = null)
 data class MintProfile(val holders: Long?, val top10Pct: Double?, val domain: String?)
+data class HolderShare(val address: String?, val amount: String?, val pct: Double)
+data class Technical(
+    val trendPct: Double, val volatilityPct: Double, val support: Double, val resistance: Double,
+    val rangePosition: Double, val bias: String, val candles: Int,
+)
 data class Audit(
     val mint: String, val symbol: String, val name: String, val price: Double?, val change: Double?,
     val liquidity: Double?, val score: Int, val risk: RiskLevel, val factors: List<String>,
@@ -39,6 +44,8 @@ data class Audit(
     val stale: Boolean = false,
     val registryStale: Boolean = false,
     val imageUrl: String? = null,
+    val holders: List<HolderShare> = emptyList(),
+    val technical: Technical? = null,
 )
 val Audit.alternatives get() = matches.filter { it.mint != mint }.distinctBy { it.mint }
 
@@ -58,7 +65,7 @@ data class WalletMarket(val price: Double, val change: Double?)
 data class WalletPrices(val sol: WalletMarket?, val skr: WalletMarket?)
 data class Holding(val mint: String, val amount: String, val decimals: Int, val symbol: String,
                    val status: String, val frozen: Boolean, val priceUsd: Double? = null, val imageUrl: String? = null,
-                   val uiAmount: Double? = null) {
+                   val uiAmount: Double? = null, val change24h: Double? = null) {
     val units get() = amount.toBigDecimal().movePointLeft(decimals).stripTrailingZeros().toPlainString()
     val displayUnits get() = uiAmount?.takeIf { it.isFinite() && it > 0 }?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: units
 }
@@ -82,13 +89,13 @@ internal fun walletAssets(status: SeekerStatus?, prices: WalletPrices?, sweep: S
             prices?.sol?.price, prices?.sol?.change, "https://assets.coingecko.com/coins/images/21629/small/solana.jpg"))
         val skr = tokens.find { it.mint == SKR_MINT }
         add(WalletAsset(SKR_MINT, "SKR", skr?.displayUnits ?: status.skrBalance.toBigDecimal().stripTrailingZeros().toPlainString(),
-            prices?.skr?.price ?: skr?.priceUsd, prices?.skr?.change,
+            prices?.skr?.price ?: skr?.priceUsd, prices?.skr?.change ?: skr?.change24h,
             "https://assets.coingecko.com/coins/images/70974/small/seeker-logo.jpg", skr))
     }
     for (token in tokens) {
         if (status != null && token.mint == SKR_MINT) continue
         add(WalletAsset(token.mint, token.symbol, token.displayUnits, token.priceUsd?.takeIf { token.status == "LISTED" },
-            null, token.imageUrl, token))
+            token.change24h, token.imageUrl, token))
     }
 }
 data class PriceAlert(

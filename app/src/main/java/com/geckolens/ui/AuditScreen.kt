@@ -68,6 +68,7 @@ import java.time.Instant
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 @Composable
 internal fun AuditScreen(
@@ -230,6 +231,8 @@ internal fun AuditScreen(
                 item(key = "exit:${audit.mint}:${wallet.address}") { ExitTest(model, audit, wallet.address, inset) }
             }
             item { Box(inset) { Checklist(audit) } }
+            item { Box(inset) { HolderMap(audit) } }
+            item { Box(inset) { TechnicalPanel(audit) } }
             item { Box(inset) { PriceChart(audit) } }
             item { Box(inset) { SwapPanel(host, model, wallet, audit) } }
             item { Text("Recent DEX trades", inset.padding(top = 6.dp), style = MaterialTheme.typography.titleLarge) }
@@ -516,6 +519,91 @@ private fun Checklist(audit: Audit) {
         } else Attribution()
         audit.factors.forEach { Text(it, Modifier.fillMaxWidth().background(CautionAmber.copy(alpha = .08f), RoundedCornerShape(13.dp))
             .padding(11.dp), color = CautionAmber, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+
+@Composable
+private fun HolderMap(audit: Audit) {
+    val holders = audit.holders.take(10)
+    if (holders.isEmpty()) return
+    Panel {
+        Text("Holder map", style = MaterialTheme.typography.titleMedium)
+        Text("Largest token accounts by supply share. Accounts are not necessarily unique people.",
+            color = Muted, style = MaterialTheme.typography.bodySmall)
+        Canvas(Modifier.fillMaxWidth().height(126.dp)) {
+            val maxPct = holders.maxOf { it.pct }.coerceAtLeast(0.01)
+            holders.forEachIndexed { index, holder ->
+                val columns = 5
+                val row = index / columns
+                val column = index % columns
+                val center = Offset(
+                    size.width * (column + .5f) / columns,
+                    size.height * if (row == 0) .30f else .72f,
+                )
+                val radius = (8 + 25 * sqrt(holder.pct / maxPct)).dp.toPx()
+                val color = when {
+                    index == 0 && holder.pct >= 10 -> RiskCoral
+                    holder.pct >= 5 -> CautionAmber
+                    else -> if (index % 2 == 0) SolanaViolet else SolanaMint
+                }
+                drawCircle(color.copy(alpha = .18f), radius * 1.35f, center)
+                drawCircle(color.copy(alpha = .88f), radius, center)
+                drawCircle(Ink.copy(alpha = .32f), radius * .78f, center, style = Stroke(1.dp.toPx()))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            holders.take(3).forEachIndexed { index, holder ->
+                val account = holder.address?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "RPC account"
+                Metric("#${index + 1}", String.format(Locale.US, "%.2f%% · %s", holder.pct, account), Modifier.weight(1f))
+            }
+        }
+        audit.topHolders?.let {
+            Text("Top ${holders.size} visible accounts hold ${String.format(Locale.US, "%.2f%%", it)} of supply.",
+                color = if (it >= 25) CautionAmber else Muted, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun TechnicalPanel(audit: Audit) {
+    val technical = audit.technical ?: return
+    val biasColor = when (technical.bias) {
+        "RISING" -> SolanaMint
+        "FALLING" -> RiskCoral
+        else -> CautionAmber
+    }
+    Panel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("24h TA read", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Badge(technical.bias.lowercase().replaceFirstChar { it.uppercase() }, biasColor)
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Metric("Trend", percent(technical.trendPct), Modifier.weight(1f), changeColor(technical.trendPct))
+            Metric("Support", price(technical.support), Modifier.weight(1f))
+            Metric("Resistance", price(technical.resistance), Modifier.weight(1f))
+        }
+        Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+            val y = size.height / 2
+            val barHeight = 5.dp.toPx()
+            drawRect(Border, Offset(0f, y - barHeight / 2), Size(size.width, barHeight))
+            drawRect(
+                Brush.horizontalGradient(listOf(SolanaMint, CautionAmber, RiskCoral)),
+                Offset(0f, y - barHeight / 2), Size(size.width, barHeight),
+            )
+            val marker = size.width * (technical.rangePosition / 100).coerceIn(0.0, 1.0).toFloat()
+            drawCircle(Obsidian, 8.dp.toPx(), Offset(marker, y))
+            drawCircle(Ink, 5.dp.toPx(), Offset(marker, y))
+        }
+        val position = when {
+            technical.rangePosition <= 33 -> "near 24h support"
+            technical.rangePosition >= 67 -> "near 24h resistance"
+            else -> "inside the 24h range"
+        }
+        Text("Last close is $position · hourly volatility ${percent(technical.volatilityPct).removePrefix("+")}",
+            color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text("Derived from CoinGecko OHLCV candles. Context only, not financial advice.", color = Muted,
+            style = MaterialTheme.typography.labelSmall)
     }
 }
 

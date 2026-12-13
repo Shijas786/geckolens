@@ -11,8 +11,8 @@ android {
         applicationId = "com.geckolens"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.2.2"
+        versionCode = 7
+        versionName = "1.3.0"
         val hostedUrl = "https://geckolens-production.up.railway.app"
         val proxyBaseUrl = providers.gradleProperty("proxyBaseUrl").getOrElse(hostedUrl)
         buildConfigField("String", "PROXY_BASE_URL", "\"${proxyBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")

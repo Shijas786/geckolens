@@ -40,7 +40,8 @@ class GeckoLensApi(
         require(getString("owner") == address)
         Sweep(address, getJSONArray("holdings").objects {
             Holding(getString("mint"), getString("amount"), getInt("decimals"), getString("symbol"),
-                getString("status"), getBoolean("frozen"), number("priceUsd")?.takeIf { it > 0 }, logoUrl(), number("uiAmount"))
+                getString("status"), getBoolean("frozen"), number("priceUsd")?.takeIf { it > 0 }, logoUrl(), number("uiAmount"),
+                change24h = number("priceChange24h"))
         }, getInt("total"), optBoolean("stale"))
     }
     suspend fun quote(input: String, output: String, amount: String) =
@@ -135,6 +136,14 @@ internal fun parseAudit(json: JSONObject) = with(json) {
         }.orEmpty().filter { parseMint(it.mint) == it.mint }, text("source") ?: "CoinGecko", text("checksSource") ?: "Solana RPC",
         registryStale = identity?.optBoolean("stale") == true,
         imageUrl = logoUrl(),
+        holders = optJSONArray("topHolders")?.objects {
+            HolderShare(text("address"), text("amount"), optDouble("pct").takeIf { it.isFinite() && it >= 0 } ?: 0.0)
+        }.orEmpty().filter { it.pct > 0 },
+        technical = optJSONObject("technical")?.let { technical ->
+            Technical(technical.getDouble("trendPct"), technical.getDouble("volatilityPct"),
+                technical.getDouble("support"), technical.getDouble("resistance"), technical.getDouble("rangePosition"),
+                technical.optString("bias", "FLAT"), technical.optInt("candles"))
+        },
     )
 }
 

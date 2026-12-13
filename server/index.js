@@ -152,22 +152,53 @@ function audit({ mintAuthority, freezeAuthority, top10HolderPct, liquidityUsd })
   return { safetyScore, riskLevel: safetyScore >= 75 ? 'SAFE' : safetyScore >= 45 ? 'CAUTION' : 'HIGH_RISK', riskFactors }
 }
 
-function holderPercent(largest, supply) {
+function holderShares(largest, supply) {
   const total = bigIntOrNull(supply)
   if (!Array.isArray(largest) || !largest.length || total === null || total === 0n) return null
-  const amounts = largest.slice(0, 10).map(account => bigIntOrNull(account.amount))
-  if (amounts.includes(null)) return null
-  const sum = amounts.reduce((a, b) => a + b, 0n)
-  return sum > total ? null : Number(sum * 1_000_000n / total) / 10_000
+  const accounts = largest.slice(0, 10)
+  if (accounts.some(account => bigIntOrNull(account.amount) === null)) return null
+  const shares = accounts.map(account => {
+    const amount = BigInt(account.amount)
+    return amount <= total ? {
+      address: isAddress(account.address) ? account.address : null,
+      amount: account.amount,
+      pct: Number(amount * 1_000_000n / total) / 10_000,
+    } : null
+  })
+  if (shares.includes(null)) return null
+  const sum = shares.reduce((totalShare, account) => totalShare + account.pct, 0)
+  return sum <= 100 ? shares : null
 }
 
-function reportedConcentration(report) {
+function reportedHolders(report) {
   if (!Array.isArray(report?.topHolders) || report.topHolders.length < 10) return null
   const accounts = report.topHolders.slice(0, 10)
   if (new Set(accounts.map(a => a.address)).size !== 10 ||
       accounts.some(a => !isAddress(a.address) || !Number.isFinite(a.pct) || a.pct < 0)) return null
   const sum = accounts.reduce((total, a) => total + a.pct, 0)
-  return sum <= 100 ? sum : null
+  return sum <= 100 ? accounts.map(a => ({ address: a.address, amount: null, pct: a.pct })) : null
+}
+
+function technicalAnalysis(candles) {
+  if (!Array.isArray(candles) || candles.length < 6) return null
+  const first = candles[0].close
+  const last = candles[candles.length - 1].close
+  const support = Math.min(...candles.map(candle => candle.low))
+  const resistance = Math.max(...candles.map(candle => candle.high))
+  if (!(first > 0 && last > 0 && support > 0 && resistance >= support)) return null
+  const returns = candles.slice(1).map((candle, index) => (candle.close / candles[index].close - 1) * 100)
+    .filter(value => Number.isFinite(value))
+  const variance = returns.reduce((total, value) => total + value ** 2, 0) / Math.max(1, returns.length)
+  const trendPct = (last / first - 1) * 100
+  return {
+    trendPct,
+    volatilityPct: Math.sqrt(variance),
+    support,
+    resistance,
+    rangePosition: resistance === support ? 50 : Math.max(0, Math.min(100, (last - support) / (resistance - support) * 100)),
+    bias: trendPct >= 2 ? 'RISING' : trendPct <= -2 ? 'FALLING' : 'FLAT',
+    candles: candles.length,
+  }
 }
 
 function secondaryPools(pairs, mint) {
@@ -441,12 +472,13 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
       ])
       const parsed = mintAccount?.data?.parsed
       const info = parsed?.type === 'mint' ? parsed.info : undefined
-      const onchainShare = holderPercent(largest, info?.supply)
-      const report = onchainShare === null ? await optionally(request(RUGCHECK, mint + '/report')) : null
+      const onchainHolders = holderShares(largest, info?.supply)
+      const report = onchainHolders === null ? await optionally(request(RUGCHECK, mint + '/report')) : null
       const verifiedReport = report?.mint === mint && report.token?.isInitialized === true ? report : null
       const mintInfo = info ?? verifiedReport?.token
       const { mintAuthority, freezeAuthority } = mintInfo ?? {}
-      const top10HolderPct = onchainShare ?? reportedConcentration(verifiedReport)
+      const holderAccounts = onchainHolders ?? reportedHolders(verifiedReport)
+      const top10HolderPct = holderAccounts?.reduce((total, account) => total + account.pct, 0) ?? null
       const liquidityUsd = pool?.liquidityUsd ?? numberOrNull(a.total_reserve_in_usd)
       const score = audit({ mintAuthority, freezeAuthority, top10HolderPct, liquidityUsd })
       if (identity?.status === 'DIFFERENT_MINT') {
@@ -454,15 +486,17 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
         score.safetyScore = Math.min(74, score.safetyScore)
         if (score.riskLevel === 'SAFE') score.riskLevel = 'CAUTION'
       }
+      const ohlcv = (candles?.data?.attributes?.ohlcv_list ?? [])
+        .map(([timestamp, open, high, low, close, volume]) => ({ timestamp, open, high, low, close, volume }))
+        .sort((a, b) => a.timestamp - b.timestamp)
       return {
         mint, name: a.name, symbol: a.symbol, imageUrl: a.image_url ?? null,
         source, checksSource: verifiedReport ? 'Solana + RugCheck' : 'Solana RPC',
         decimals: mintInfo?.decimals ?? a.decimals, priceUsd: numberOrNull(a.price_usd),
         priceChange24h: pool?.priceChange24h ?? null, volume24h: numberOrNull(a.volume_usd?.h24 ?? pool?.volume24h),
         liquidityUsd, fdvUsd: numberOrNull(a.fdv_usd), topPools: pools,
-        ohlcv: (candles?.data?.attributes?.ohlcv_list ?? [])
-          .map(([timestamp, open, high, low, close, volume]) => ({ timestamp, open, high, low, close, volume }))
-          .sort((a, b) => a.timestamp - b.timestamp),
+        ohlcv,
+        technical: technicalAnalysis(ohlcv),
         recentTrades: (tradeData?.data ?? []).map(({ attributes: trade }) => ({
           txHash: trade.tx_hash, kind: trade.kind, timestamp: trade.block_timestamp,
           volumeUsd: numberOrNull(trade.volume_in_usd),
@@ -471,6 +505,7 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
         mintAuthority: mintAuthority ?? null, freezeAuthority: freezeAuthority ?? null,
         authoritiesVerified: mintAuthority !== undefined && freezeAuthority !== undefined,
         top10HolderPct,
+        topHolders: holderAccounts,
         identity, ...score,
         attribution: ATTRIBUTION,
       }
@@ -547,9 +582,15 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
       if (!balances.size) return { owner, total: 0, holdings: [] }
       const mints = [...balances.keys()].slice(0, 30)
       const [list, prices] = await Promise.all([
-        tokenList(), optionally(onchain('/networks/solana/tokens/multi/' + mints.join(','))),
+        tokenList(), optionally(onchain('/networks/solana/tokens/multi/' + mints.join(','), { include: 'top_pools' })),
       ])
       const markets = new Map((prices?.data ?? []).map(({ attributes: a }) => [a.address, a]))
+      const poolChanges = new Map()
+      for (const pool of prices?.included ?? []) {
+        const mint = pool.relationships?.base_token?.data?.id?.replace(/^solana_/, '')
+        const change = numberOrNull(pool.attributes?.price_change_percentage?.h24)
+        if (isAddress(mint) && change !== null && !poolChanges.has(mint)) poolChanges.set(mint, change)
+      }
       const unknown = mints.filter(mint => !markets.has(mint) && !list.data.some(t => t.address === mint))
       if (unknown.length) {
         const pairs = await optionally(request(DEX, '/tokens/v1/solana/' + unknown.join(',')))
@@ -570,6 +611,7 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', demoApiKe
         return { mint, amount: amount.toString(), decimals, frozen,
           uiAmount: ui > 0 && Math.abs(ui - raw) > raw * 1e-9 ? ui : null,
           priceUsd: listed && price > 0 ? price : null,
+          priceChange24h: listed ? numberOrNull(market?.price_change_percentage?.h24) ?? poolChanges.get(mint) ?? null : null,
           imageUrl: market?.image_url ?? null,
           symbol: listed ? identity.matches[0].symbol : ticker.slice(0, 20) || 'Unknown',
           status: listed || ticker ? identity.status : 'UNKNOWN' }

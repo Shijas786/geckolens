@@ -17,7 +17,7 @@ test('sweep aggregates raw amounts per mint and flags a namesake, not the listed
   const get = await serve(t, (url, options) => {
     if (url.hostname === 'tokens.coingecko.com') return json({ tokens: [{ address: BONK, symbol: 'BONK' }] })
     if (url.pathname.includes('/multi/')) return json({ data: [
-      token(other, { symbol: 'Bonk', price_usd: '20' }), token(BONK, { price_usd: '0.00004' }),
+      token(other, { symbol: 'Bonk', price_usd: '20' }), token(BONK, { price_usd: '0.00004', price_change_percentage: { h24: '2.5' } }),
     ] })
     const [, { programId }] = JSON.parse(options.body).params
     const account = (mint, amount, decimals = 5, uiAmountString) => ({ account: { owner: programId, data: { parsed: { info: {
@@ -29,6 +29,7 @@ test('sweep aggregates raw amounts per mint and flags a namesake, not the listed
   const { body } = await get(ROUTE+'wallet/'+POOL+'/sweep')
   assert.equal(body.total, 2)
   assert.deepEqual(body.holdings.map(h => h.priceUsd), [null, 0.00004])
+  assert.deepEqual(body.holdings.map(h => h.priceChange24h), [null, 2.5])
   assert.deepEqual(body.holdings.map(h => h.uiAmount), [0.0016, null])
   assert.deepEqual(body.holdings.map(h => [h.mint, h.status, h.amount]),
     [[other, 'DIFFERENT_MINT', '32'], [BONK, 'LISTED', '9007199254740995']])
@@ -219,7 +220,7 @@ test('token audit uses pool evidence and distinguishes unknown authority from re
       const { method, params } = JSON.parse(options.body)
       assert.equal(params[0], BONK)
       if (now > 0) return failed()
-      if (method === 'getTokenLargestAccounts') return rpc(Array.from({ length: 11 }, () => ({ amount: '550' })))
+      if (method === 'getTokenLargestAccounts') return rpc(Array.from({ length: 11 }, (_, index) => ({ amount: '550', address: '1'.repeat(31) + String(index % 9 + 1) })))
       assert.equal(method, 'getAccountInfo')
       assert.deepEqual(params[1], { encoding: 'jsonParsed' })
       return rpc({ data: { parsed: { type: 'mint', info: { mintAuthority: null, freezeAuthority: null, supply: '10000' } } } })
@@ -227,7 +228,7 @@ test('token audit uses pool evidence and distinguishes unknown authority from re
     if (url.pathname.endsWith('/ohlcv/hour')) {
       assert.equal(url.searchParams.get('limit'), '24')
       assert.equal(url.searchParams.get('token'), BONK)
-      return json({ data: { attributes: { ohlcv_list: [[2, 2, 3, 1, 1, 10], [1, 1, 2, 0, 2, 20]] } } })
+      return json({ data: { attributes: { ohlcv_list: [[6, 13, 15, 12, 14, 60], [5, 11, 14, 10, 13, 50], [4, 12, 13, 10, 11, 40], [3, 11, 13, 10, 12, 30], [2, 10, 12, 9, 11, 20], [1, 10, 11, 9, 10, 10]] } } })
     }
     if (url.pathname.endsWith('/trades')) {
       return json({ data: [{ attributes: { tx_hash: 'tx', kind: 'buy', block_timestamp: 'date',
@@ -243,7 +244,14 @@ test('token audit uses pool evidence and distinguishes unknown authority from re
   assert.equal(body.safetyScore, 74)
   assert.equal(body.riskLevel, 'CAUTION')
   assert.match(body.riskFactors[0], /at least half/)
-  assert.deepEqual(body.ohlcv.map(candle => candle.timestamp), [1, 2])
+  assert.deepEqual(body.ohlcv.map(candle => candle.timestamp), [1, 2, 3, 4, 5, 6])
+  assert.equal(body.technical.bias, 'RISING')
+  assert.equal(body.technical.support, 9)
+  assert.equal(body.technical.resistance, 15)
+  assert.equal(body.technical.candles, 6)
+  assert.equal(body.topHolders.length, 10)
+  assert.equal(body.topHolders[0].pct, 5.5)
+  assert.equal(body.topHolders[0].address.length, 32)
   assert.equal(body.recentTrades[0].priceUsd, 0.002)
   assert.equal(body.topPools[0].buys24h, 3)
   assert.equal(body.topPools[0].sells24h, 5)

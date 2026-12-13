@@ -16,13 +16,28 @@ class GeckoLensTest {
         val prices = WalletPrices(WalletMarket(50.0, null), WalletMarket(0.5, null))
         val holdings = listOf(
             Holding(SKR_MINT, "1500000", 6, "SKR", "LISTED", true, 0.5),
-            Holding(USDC_MINT, "2500000", 6, "USDC", "LISTED", false, 1.0),
+            Holding(USDC_MINT, "2500000", 6, "USDC", "LISTED", false, 1.0, change24h = 0.25),
             Holding(SOL_MINT, "1000000000", 9, "WSOL", "LISTED", false, 50.0),
         )
         val assets = walletAssets(status, prices, Sweep("owner", holdings, 3, false))
         assertEquals(listOf("SOL", "SKR", "USDC", "WSOL"), assets.map { it.symbol })
         assertTrue(assets[1].holding?.frozen == true)
+        assertEquals(0.25, assets[2].change ?: 0.0, 1e-9)
         assertEquals(153.25, assets.sumOf { requireNotNull(it.value) }.toDouble(), 0.0)
+    }
+
+    @Test
+    fun auditParsesHolderMapAndTechnicalContext() {
+        val audit = parseAudit(JSONObject("""{
+            "mint":"$SOL_MINT","symbol":"TEST","name":"Example","safetyScore":80,"riskLevel":"SAFE",
+            "riskFactors":[],"authoritiesVerified":true,"ohlcv":[],"recentTrades":[],
+            "topHolders":[{"address":"$USDC_MINT","amount":"100","pct":5.5}],
+            "technical":{"trendPct":4.2,"volatilityPct":1.1,"support":9.0,"resistance":15.0,
+                "rangePosition":83.3,"bias":"RISING","candles":24}
+        }"""))
+        assertEquals(listOf(HolderShare(USDC_MINT, "100", 5.5)), audit.holders)
+        assertEquals("RISING", audit.technical?.bias)
+        assertEquals(83.3, audit.technical?.rangePosition ?: 0.0, 1e-9)
     }
 
     @Test
