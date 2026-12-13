@@ -2,20 +2,34 @@
 
 **Two Solana tokens call themselves Bonk. Which address did you mean to buy?**
 
-[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.1.1/geckolens-v1.1.1.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://github.com/Shijas786/geckolens/releases/download/v1.1.1/geckolens-demo.mp4) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
+[Install Android APK](https://github.com/Shijas786/geckolens/releases/download/v1.2.0/geckolens-v1.2.0.apk) · [Try both QR codes](https://geckolens-production.up.railway.app/) · [Watch the demo](https://youtu.be/FqoPShMGvsk) · [Privacy](https://geckolens-production.up.railway.app/privacy.html)
 
 GeckoLens checks a mint against [CoinGecko’s Solana token list](https://tokens.coingecko.com/solana/all.json) before you connect a wallet. Share a mint from chat, scan a QR code or pick a screenshot. When a ticker matches but the address doesn't, open the listed mint directly from the warning and compare liquidity, pool age, trading activity and token permissions. A listing isn't an endorsement, and the Safety Score is a heuristic, not a guarantee of safety.
 
 ## Verify it in 2 minutes
 
-Use an Android device or emulator with internet access. No local server or API key is needed.
+Use an Android device or emulator with internet access. No local server or API key is needed. Radar, token audits and real assets show logos from market feeds when available, otherwise initials. Logos can be copied; always compare mints.
 
 | Step | What to do | What to expect |
 | --- | --- | --- |
-| Install | Open the signed APK or run `adb install -r geckolens-v1.1.1.apk`. If upgrading from the debug-signed 1.0 demo, uninstall it first (clears local data). | Radar shows Solana pools via the [hosted proxy](https://geckolens-production.up.railway.app/health). |
-| Compare | Scan **01 / BONK** from the [field test](https://geckolens-production.up.railway.app/) in Lens, or save that QR and select **QR from photo**. | Look for **Same ticker, different mint** on `BonkUg…hwWY`. Tap **Inspect listed BONK** to check `DezXAZ…B263`. The list and market data can change. |
+| Install | Open the signed APK or run `adb install -r geckolens-v1.2.0.apk`. If upgrading from the debug-signed 1.0 demo, uninstall it first (clears local data). | Radar shows Solana pools via the [hosted proxy](https://geckolens-production.up.railway.app/health). |
+| Compare | Tap **The Bonk challenge** on Radar before adding watchlist pins, or scan **01 / BONK** from the [field test](https://geckolens-production.up.railway.app/) in Lens. | Look for **Same ticker, different mint** on `BonkUg…hwWY`. Tap **Compare with listed BONK** to check `DezXAZ…B263` side by side. Send both addresses back to chat via the share sheet. The list and market data can change. |
 | Connect & Sign via Fake Wallet | Run `npx --yes solana-mobile@latest device install --device emulator-5554 fakewallet` (adjust the device ID as needed). In **Wallet**, tap **Connect with Seeker**, authorize in Fake Wallet, then tap **Sign Verification Message** and authorize signing. | GeckoLens shows the wallet address and Base58 signature. Fake Wallet can report that the dApp identity is unverified; the emulator test used manual authorization. No transaction is submitted. |
 | Keep watch | In an audit, tap **Pin widget** and confirm in the launcher, or choose **Set alert** and allow notifications. | Tap the widget to reopen the audit. Price and liquidity alerts run in the foreground and on a best-effort 15-minute Android job schedule. Battery limits and network availability can delay delivery. |
+
+## Send a signed mint receipt
+
+When someone in a group chat asks “which Bonk?”, open the intended audit and choose **Mint receipt → Review & sign receipt**. Check the full mint and wallet in the message before approving in your wallet. **Verify** opens a browser, or **Share** sends the link to someone else. No recipient wallet or APK required.
+
+The link contains a Base64URL-encoded UTF-8 message and Ed25519 signature after `#`. The browser checks the signed bytes against the public wallet in the message using Web Crypto. The fragment isn't sent to the HTTP server, but anyone with the link can read it. This proves who signed the address, not the signer's identity, the timestamp, market data, token safety or a transaction. Use a current browser with Ed25519 support.
+
+## Home screen
+
+- **Pip** shows one mint’s price, 24h move and score. The bell opens the alert editor. Blink animation depends on launcher support.
+- **Tide** is a compact price tile for a second mint. Copies of a design follow the same selection.
+- **Watchlist** keeps the three most recently pinned mints on Radar and on your launcher. Different mints with the same ticker get separate rows. Tap a row to audit it, **Scan** to open Lens, or the refresh arrow to request fresh prices. Remove rows from Radar. Android schedules background widget updates about every 30 minutes, not in real time.
+
+Tap Pip on Radar to preview colors, equip an unlocked variant or follow your rank automatically. The short voice reactions are bundled offline; disable them under **Wallet → Pip’s voice**.
 
 ## Screenshots
 

@@ -1,0 +1,7 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="34dp" android:layout_height="34dp">
+    <ImageView android:id="@+id/refresh" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@drawable/widget_pill" android:src="@drawable/widget_refresh" android:padding="7dp"
+        android:contentDescription="@string/refresh" />
+    <ProgressBar android:id="@+id/spinner" android:layout_width="22dp" android:layout_height="22dp"
+        android:layout_gravity="center" android:visibility="gone" android:indeterminateTint="#CEFF77" />
+</FrameLayout>

@@ -9,7 +9,6 @@ import com.funkatronics.encoders.Base58
 import com.geckolens.data.*
 import com.geckolens.util.FeedbackEngine
 import com.geckolens.util.parseMint
-import com.geckolens.widget.GeckoLensWidgetProvider
 import com.solanamobile.seekerconnect.DappIdentity
 import com.solanamobile.seekerconnect.SeekerConnect
 import com.solanamobile.seekerconnect.SeekerConnectConfig
@@ -56,6 +55,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _search = MutableStateFlow<Load<List<Pool>>>(Load.Idle)
     private val _rwa = MutableStateFlow<Load<List<Rwa>>>(Load.Idle)
     private val _audit = MutableStateFlow<Load<Audit>>(Load.Idle)
+    internal var comparison: Audit? = null
+        private set
     private val _quote = MutableStateFlow<Load<Quote>>(Load.Idle)
     private val _fiat = MutableStateFlow<Load<FiatRates>>(Load.Idle)
     private val _seeker = MutableStateFlow<Load<SeekerStatus>>(Load.Idle)
@@ -67,7 +68,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ))
     internal val hunter = _hunter.asStateFlow()
     private val _alerts = MutableStateFlow(watch.read())
-    private val _pinned = MutableStateFlow(GeckoLensWidgetProvider.pinnedMint(application))
+    internal val scanRequested = MutableStateFlow(false)
+    internal val alertRequested = MutableStateFlow<String?>(null)
+    internal val skin = MutableStateFlow(HunterRank.entries.find { it.name == hunterPrefs.getString("skin", null) })
     val trending = _trending.asStateFlow()
     val newPools = _newPools.asStateFlow()
     val search = _search.asStateFlow()
@@ -77,7 +80,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val fiat = _fiat.asStateFlow()
     val seeker = _seeker.asStateFlow()
     val alerts = _alerts.asStateFlow()
-    val pinned = _pinned.asStateFlow()
     private var searchJob: Job? = null
     private var auditJob: Job? = null
     private var quoteJob: Job? = null
@@ -101,13 +103,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         perform { seekerConnect.connect(host); null }
     }
 
-    fun signMessage(host: ComponentActivity, message: String) = host.lifecycleScope.launch {
+    fun signMessage(host: ComponentActivity, message: String, onSigned: (ByteArray) -> Unit = {}) = host.lifecycleScope.launch {
         val address = _uiState.value.address ?: return@launch
         perform {
             val payload = message.encodeToByteArray()
             val signed = seekerConnect.signMessages(host, listOf(address), listOf(payload)).single()
             val signature = extractWalletSignature(payload, signed)
                 ?: return@perform "Failed: Wallet returned an invalid signed message."
+            onSigned(signature)
             earn(HunterReward.WALLET_SIGN)
             FeedbackEngine.play(getApplication(), FeedbackEngine.Cue.SUCCESS)
             "Signature: ${Base58.encodeToString(signature)}"
@@ -134,8 +137,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchJob = load(_search) { delay(400); api.search(query.trim()) }
     }
 
-    fun openAudit(input: String): Boolean {
+    fun openAudit(input: String, openAlert: Boolean = false, compareWith: Audit? = null): Boolean {
         val mint = parseMint(input) ?: return false
+        comparison = compareWith?.takeIf { it.matches.any { match -> match.mint == mint } }
+        alertRequested.value = if (openAlert) mint else null
+        scanRequested.value = false
         activeMint = mint
         auditJob?.cancel()
         quoteJob?.cancel()
@@ -145,6 +151,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeAudit() {
+        comparison = null
+        alertRequested.value = null
         activeMint = null
         auditJob?.cancel()
         quoteJob?.cancel()
@@ -153,7 +161,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retryAudit() {
-        activeMint?.let { openAudit(it) }
+        activeMint?.let { openAudit(it, alertRequested.value == it, comparison) }
     }
 
     fun getQuote(mint: String, lamports: Long) {
@@ -199,10 +207,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun pinToken(audit: Audit): Boolean {
-        val pinned = GeckoLensWidgetProvider.pin(getApplication(), audit)
-        _pinned.value = audit.mint
-        return pinned
+    internal fun equip(rank: HunterRank?) {
+        if (rank != null && rank > hunter.value.rank) return
+        hunterPrefs.edit().putString("skin", rank?.name).apply()
+        skin.value = rank
     }
 
     private fun updateAlerts(edit: (List<PriceAlert>) -> List<PriceAlert>) {

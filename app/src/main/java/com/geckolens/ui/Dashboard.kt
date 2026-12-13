@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,6 +51,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geckolens.HunterProgress
+import com.geckolens.HunterRank
+import com.geckolens.widget.GeckoLensWidgetProvider
+import com.geckolens.widget.WidgetKind
+import androidx.compose.ui.platform.LocalContext
 import com.geckolens.MainViewModel
 import com.geckolens.R
 import com.geckolens.WalletUiState
@@ -77,6 +83,25 @@ fun GeckoLensScreen(host: ComponentActivity, model: MainViewModel) {
     val wallet by model.uiState.collectAsStateWithLifecycle()
     val audit by model.audit.collectAsStateWithLifecycle()
     val hunter by model.hunter.collectAsStateWithLifecycle()
+    val skin by model.skin.collectAsStateWithLifecycle()
+    val scan by model.scanRequested.collectAsStateWithLifecycle()
+    LaunchedEffect(scan) {
+        if (scan) {
+            tab = Tab.LENS
+            model.scanRequested.value = false
+        }
+    }
+    var lastRank by remember { mutableStateOf(hunter.rank) }
+    LaunchedEffect(hunter.rank) {
+        if (hunter.rank > lastRank) {
+            lastRank = hunter.rank
+            kotlinx.coroutines.delay(550)
+            val result = (model.audit.value as? Load.Ready)?.data
+            if (model.audit.value is Load.Idle || result?.risk == RiskLevel.SAFE) {
+                FeedbackEngine.react(host, FeedbackEngine.Reaction.CHEER)
+            }
+        }
+    }
     val initialFeed by model.trending.collectAsStateWithLifecycle()
     var firstLaunch by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(initialFeed, tab, audit) {
@@ -90,7 +115,7 @@ fun GeckoLensScreen(host: ComponentActivity, model: MainViewModel) {
     }
     BackHandler(audit !is Load.Idle) { model.closeAudit() }
     val pages = rememberSaveableStateHolder()
-    CompositionLocalProvider(LocalHunterRank provides hunter.rank) {
+    CompositionLocalProvider(LocalHunterRank provides (skin ?: hunter.rank)) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
@@ -114,7 +139,7 @@ fun GeckoLensScreen(host: ComponentActivity, model: MainViewModel) {
                             Tab.RADAR -> {
                                 val fresh by model.newPools.collectAsStateWithLifecycle()
                                 val search by model.search.collectAsStateWithLifecycle()
-                                RadarScreen(page, wallet.address, query, new, hunter,
+                                RadarScreen(page, wallet.address, query, new, hunter, model::equip,
                                     if (query.isNotBlank()) search else if (new) fresh else initialFeed,
                                     onQuery = { query = it; model.search(it) },
                                     onToggle = { new = it; if (it && fresh is Load.Idle) model.loadPools(true) },
@@ -181,9 +206,80 @@ private fun Dock(selected: Tab, choose: (Tab) -> Unit) {
 private val gutter = Modifier.padding(horizontal = 19.dp)
 
 @Composable
+private fun Watchlist(open: (String) -> Unit, scan: () -> Unit) {
+    val context = LocalContext.current
+    val revision by GeckoLensWidgetProvider.revision.collectAsStateWithLifecycle()
+    val pins = remember(revision) { GeckoLensWidgetProvider.pins(context, WidgetKind.WATCH) }
+    val scope = rememberCoroutineScope()
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (pins.isNotEmpty()) GeckoLensWidgetProvider.refresh(context, WidgetKind.WATCH)
+    }
+    if (pins.isEmpty()) {
+        Row(gutter.padding(bottom = 12.dp).clip(RoundedCornerShape(23.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF392660), Elevated)))
+            .clickable { open("BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY") }
+            .padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.scope), null, Modifier.size(44.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text("The Bonk challenge", fontWeight = FontWeight.Bold)
+                Text("Two mints. Which one is listed?", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("Try it →", color = GeckoLime, style = MaterialTheme.typography.labelLarge)
+        }
+        return
+    }
+    Column(gutter.padding(bottom = 12.dp).clip(RoundedCornerShape(23.dp))
+        .background(Brush.horizontalGradient(listOf(Color(0xFF392660), Elevated)))) {
+        Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clickable { expanded = !expanded }.heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.radar), null, Modifier.size(31.dp))
+                Text("  Watchlist", fontWeight = FontWeight.Bold)
+                Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, "Toggle watchlist")
+            }
+            IconButton(onClick = scan) { Icon(Icons.Outlined.QrCodeScanner, "Scan a mint", tint = GeckoLime) }
+            IconButton(onClick = {
+                scope.launch {
+                    refreshing = true
+                    try { GeckoLensWidgetProvider.refresh(context, WidgetKind.WATCH) } finally { refreshing = false }
+                }
+            }, enabled = !refreshing) {
+                if (refreshing) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Outlined.Refresh, "Refresh watchlist")
+            }
+        }
+        AnimatedVisibility(expanded) {
+            Column {
+                pins.forEach { pin ->
+                    Row(Modifier.clickable { open(pin.mint) }.padding(start = 17.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pin.symbol, maxLines = 1, fontWeight = FontWeight.Bold)
+                            Text(pin.tag, style = MaterialTheme.typography.labelSmall, color = Muted)
+                        }
+                        Text(pin.price, style = MaterialTheme.typography.labelLarge)
+                        Text(pin.change, Modifier.padding(start = 10.dp), color = Color(pin.color), style = MaterialTheme.typography.labelLarge)
+                        IconButton(onClick = { GeckoLensWidgetProvider.remove(context, pin.mint) }) {
+                            Icon(Icons.Outlined.Close, "Remove ${pin.symbol}", Modifier.size(16.dp), tint = Muted)
+                        }
+                    }
+                }
+                Row(Modifier.padding(start = 17.dp, bottom = 10.dp)) {
+                    Attribution()
+                    if (GeckoLensWidgetProvider.stale(context, WidgetKind.WATCH)) {
+                        Text(" · Last known", color = CautionAmber, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RadarScreen(
-    modifier: Modifier, wallet: String?, query: String, new: Boolean, hunter: HunterProgress, state: Load<List<Pool>>,
-    onQuery: (String) -> Unit, onToggle: (Boolean) -> Unit, onWallet: () -> Unit, onScan: () -> Unit,
+    modifier: Modifier, wallet: String?, query: String, new: Boolean, hunter: HunterProgress,
+    equip: (HunterRank?) -> Unit, state: Load<List<Pool>>, onQuery: (String) -> Unit, onToggle: (Boolean) -> Unit, onWallet: () -> Unit, onScan: () -> Unit,
     retry: () -> Unit, open: (String) -> Unit,
 ) {
     var details by rememberSaveable { mutableStateOf(false) }
@@ -194,7 +290,8 @@ private fun RadarScreen(
     }
     val showFlow = LocalDensity.current.fontScale <= 1.1f
     LazyColumn(modifier.imePadding(), contentPadding = PaddingValues(bottom = 20.dp)) {
-        item { if (query.isBlank()) HunterHud(hunter, wallet, onWallet) }
+        item { if (query.isBlank()) HunterHud(hunter, wallet, onWallet, equip) }
+        item { if (query.isBlank()) Watchlist(open, onScan) }
         item {
             Row(gutter.fillMaxWidth().padding(top = if (query.isBlank()) 0.dp else 12.dp)
                 .background(Elevated, CircleShape).heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
@@ -271,7 +368,7 @@ private fun PoolRow(pool: Pool, details: Boolean, showFlow: Boolean, open: (Stri
         open(pool.mint)
     }.then(gutter)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            TokenMark(pool.mint, pool.symbol)
+            TokenMark(pool.mint, pool.symbol, pool.imageUrl)
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(pool.symbol, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -356,14 +453,7 @@ private fun RwaScreen(modifier: Modifier, state: Load<List<Rwa>>, retry: () -> U
                             "Commodity" -> CautionAmber
                             else -> SolanaViolet
                         }
-                        Box(Modifier.size(44.dp).background(accent.copy(alpha = .12f), CircleShape),
-                            contentAlignment = Alignment.Center) {
-                            Icon(when (asset.category) {
-                                "Treasury" -> Icons.Outlined.AccountBalance
-                                "Commodity" -> Icons.Outlined.Diamond
-                                else -> Icons.Outlined.ShowChart
-                            }, null, tint = accent)
-                        }
+                        TokenMark(asset.mint, asset.symbol, asset.imageUrl)
                         Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             Text(asset.symbol, style = MaterialTheme.typography.titleMedium)
@@ -432,6 +522,23 @@ private fun WalletScreen(modifier: Modifier, host: ComponentActivity, model: Mai
                     TextButton(onClick = { model.disconnect() }, enabled = !wallet.isLoading) { Text("Disconnect") }
                 }
                 wallet.message?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        item {
+            var voice by remember { mutableStateOf(FeedbackEngine.voiceEnabled(host)) }
+            Panel(gutter) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pip(Modifier.size(50.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Pip’s voice", style = MaterialTheme.typography.titleMedium)
+                        Text("Scans, warnings and rank-ups", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = voice, onCheckedChange = {
+                        voice = it
+                        FeedbackEngine.enableVoice(host, it)
+                    })
+                }
             }
         }
         item {

@@ -27,7 +27,7 @@ class GeckoLensApi(
     suspend fun rwa() = JSONArray(get("rwa")).objects {
         Rwa(getString("mint"), getString("symbol"), getString("name"), getString("category"),
             number("priceUsd"), number("referencePriceUsd"), number("spreadPct"), number("priceChange24h"), number("liquidityUsd"),
-            text("source") ?: "CoinGecko")
+            text("source") ?: "CoinGecko", logoUrl())
     }
     suspend fun audit(mint: String): Audit {
         var stale = false
@@ -79,7 +79,17 @@ private fun parsePool(json: JSONObject, mint: String? = null) = with(json) {
     Pool(getString("poolAddress"), mint ?: text("mint").orEmpty(), text("symbol") ?: "Unknown", text("name") ?: "Unknown pool",
         number("priceUsd"), number("priceChange24h"), number("liquidityUsd"), number("volume24h"),
         number("buys24h")?.toInt(), number("sells24h")?.toInt(), text("poolCreatedAt"), text("dexName"),
-        text("source") ?: "CoinGecko")
+        text("source") ?: "CoinGecko", imageUrl = logoUrl())
+}
+
+private val logoHosts = setOf(
+    "assets.geckoterminal.com", "coin-images.coingecko.com", "assets.coingecko.com",
+    "cdn.dexscreener.com", "dd.dexscreener.com", "img.jup.ag", "static.jup.ag",
+)
+
+private fun JSONObject.logoUrl() = text("imageUrl")?.takeIf { url ->
+    val uri = runCatching { URI(url) }.getOrNull()
+    uri?.scheme == "https" && uri.rawAuthority in logoHosts && !uri.path.orEmpty().contains("missing.png")
 }
 
 internal fun parseAudit(json: JSONObject) = with(json) {
@@ -101,6 +111,7 @@ internal fun parseAudit(json: JSONObject) = with(json) {
             MintMatch(getString("mint"), getString("symbol"))
         }.orEmpty(), text("source") ?: "CoinGecko", text("checksSource") ?: "Solana RPC",
         registryStale = identity?.optBoolean("stale") == true,
+        imageUrl = logoUrl(),
     )
 }
 

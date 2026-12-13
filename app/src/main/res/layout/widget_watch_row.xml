@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/watch_row" android:gravity="center_vertical"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginVertical="2dp"
+    android:paddingHorizontal="10dp" android:background="@drawable/widget_pill">
+    <TextView style="@style/WidgetText" android:id="@+id/widget_symbol" android:layout_width="0dp" android:layout_weight="1"
+        android:fontFamily="sans-serif-black" android:autoSizeMaxTextSize="14sp" android:gravity="start|center_vertical"/>
+    <TextView style="@style/WidgetText" android:id="@+id/mint_tag" android:layout_width="0dp" android:layout_weight="1"
+        android:textColor="#C4B5E9" android:fontFamily="monospace" android:autoSizeMaxTextSize="10sp" />
+    <TextView style="@style/WidgetText" android:id="@+id/widget_price" android:layout_width="0dp" android:layout_weight="1.45" android:autoSizeMaxTextSize="14sp"/>
+    <TextView style="@style/WidgetText" android:id="@+id/widget_change" android:layout_width="0dp" android:layout_weight=".92"
+        android:gravity="end|center_vertical" android:autoSizeMaxTextSize="13sp"/>
+</LinearLayout>

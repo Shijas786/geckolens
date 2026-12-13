@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/tide_background" android:paddingHorizontal="10dp" android:paddingVertical="7dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical">
+        <ImageView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:src="@drawable/tide" android:importantForAccessibility="no"/>
+        <include layout="@layout/widget_refresh"/>
+    </LinearLayout>
+    <TextView android:id="@+id/widget_symbol" style="@style/WidgetText" android:layout_height="24dp"
+        android:fontFamily="sans-serif-black" android:autoSizeMaxTextSize="21sp" android:text="@string/tide"/>
+    <TextView android:id="@+id/widget_price" style="@style/WidgetText" android:layout_height="20dp" android:textColor="#A0FCF5"/>
+    <TextView android:id="@+id/widget_change" style="@style/WidgetText" android:background="@drawable/widget_pill" android:layout_height="19dp" android:autoSizeMaxTextSize="12sp"/>
+    <TextView android:id="@+id/widget_attribution" style="@style/WidgetCredit" />
+</LinearLayout>

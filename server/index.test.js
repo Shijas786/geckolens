@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { test } from 'node:test'
 import { createApp } from './index.js'
+import { verifyReceipt } from './public/receipt.js'
 
 const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 const SOL = 'So11111111111111111111111111111111111111112'
@@ -13,6 +14,28 @@ const GROUP = 'GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te'
 const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 const ATTRIBUTION = 'Powered by CoinGecko API'
 const ROUTE = '/api/solana/'
+
+test('receipt binds the mint, wallet and exact message to an Ed25519 signature', async () => {
+  const keys = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify'])
+  const bytes = Buffer.from(await crypto.subtle.exportKey('raw', keys.publicKey))
+  let n = BigInt('0x' + bytes.toString('hex'))
+  let wallet = ''
+  while (n) {
+    wallet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'[Number(n % 58n)] + wallet
+    n /= 58n
+  }
+  wallet = '1'.repeat(bytes.findIndex(x => x !== 0)) + wallet
+  const time = '2026-12-13T11:00:00.123456Z'
+  const message = `GeckoLens mint receipt v1\nChain: solana:mainnet\nWallet: ${wallet}\nMint: ${BONK}\nTime: ${time}\nI checked this address. Not an endorsement or transaction authorization.`
+  const signature = Buffer.from(await crypto.subtle.sign('Ed25519', keys.privateKey, Buffer.from(message)))
+  const fragment = text => Buffer.from(text).toString('base64url') + '.' + signature.toString('base64url')
+  assert.deepEqual(await verifyReceipt(fragment(message)), {wallet, mint: BONK, time, message})
+  await assert.rejects(verifyReceipt(fragment(message.replace(BONK, SOL))), /Invalid signature/)
+  await assert.rejects(verifyReceipt(fragment(message.replace(wallet, USDC))), /Invalid signature/)
+  await assert.rejects(verifyReceipt(fragment(message + 'extra')), /Unexpected message/)
+  await assert.rejects(verifyReceipt(''), /Invalid receipt/)
+})
+
 const json = (data, status = 200) => Response.json(data, { status })
 const rpc = value => json({ result: { value } })
 const failed = () => json({}, 429)
@@ -98,7 +121,7 @@ test('RWA and fiat prices use live feeds; Pro credentials are never passed to pu
     assert.equal(options.headers, undefined)
     if (url.hostname === 'api.geckoterminal.com') {
       assert.match(url.pathname, new RegExp('/tokens/multi/' + USDY))
-      return json({ data: [token(USDY, { price_usd: '1.2', total_reserve_in_usd: '50000' }, [POOL])], included: [pool(USDY)] })
+      return json({ data: [token(USDY, { price_usd: '1.2', total_reserve_in_usd: '50000', image_url: 'https://assets.geckoterminal.com/usdy' }, [POOL])], included: [pool(USDY)] })
     }
     if (url.searchParams.get('ids') === 'solana,usd-coin') {
       const rates = Object.fromEntries(url.searchParams.get('vs_currencies').split(',').map(code => [code, 1]))
@@ -109,6 +132,7 @@ test('RWA and fiat prices use live feeds; Pro credentials are never passed to pu
   const { body: [asset] } = await get(ROUTE + 'rwa')
   assert.deepEqual({ ...asset, spreadPct: Math.round(asset.spreadPct * 100) / 100 }, {
     symbol: 'TKN', name: 'Token', mint: USDY, category: 'Treasury', priceUsd: 1.2,
+    imageUrl: 'https://assets.geckoterminal.com/usdy',
     referencePriceUsd: 1.1, spreadPct: 9.09, priceChange24h: 0.5, liquidityUsd: 50000, attribution: ATTRIBUTION,
   })
   assert.deepEqual((await get(ROUTE + 'fiat-rates')).body.solana, { usd: 1, eur: 1, inr: 1, gbp: 1, jpy: 1 })

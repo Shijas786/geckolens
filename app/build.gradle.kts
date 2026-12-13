@@ -11,8 +11,8 @@ android {
         applicationId = "com.geckolens"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
         val proxyBaseUrl = providers.gradleProperty("proxyBaseUrl").getOrElse("https://geckolens-production.up.railway.app")
         buildConfigField("String", "PROXY_BASE_URL", "\"${proxyBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
 
@@ -66,6 +66,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     testImplementation("org.json:json:20240303")
     testImplementation(libs.junit)

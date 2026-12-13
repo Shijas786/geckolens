@@ -13,12 +13,14 @@ data class Pool(
     val buys: Int?, val sells: Int?, val createdAt: String?, val dex: String?,
     val source: String = "CoinGecko",
     val stale: Boolean = false,
+    val imageUrl: String? = null,
 )
 
 data class Rwa(
     val mint: String, val symbol: String, val name: String, val category: String,
     val price: Double?, val reference: Double?, val spread: Double?, val change: Double?, val liquidity: Double?,
     val source: String = "CoinGecko",
+    val imageUrl: String? = null,
 )
 
 data class Candle(val timestamp: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
@@ -33,6 +35,7 @@ data class Audit(
     val identity: String?, val matches: List<MintMatch>, val source: String, val checksSource: String,
     val stale: Boolean = false,
     val registryStale: Boolean = false,
+    val imageUrl: String? = null,
 )
 data class Quote(
     val inputMint: String, val outputMint: String, val inAmount: String, val outAmount: String,

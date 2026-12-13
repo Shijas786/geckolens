@@ -10,6 +10,7 @@ import androidx.activity.viewModels
 import com.geckolens.ui.GeckoLensScreen
 import com.geckolens.ui.theme.GeckolensTheme
 import com.geckolens.util.AlertNotifier
+import com.geckolens.util.FeedbackEngine
 import com.geckolens.util.sharedMint
 import android.widget.Toast
 
@@ -32,10 +33,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        FeedbackEngine.start(this)
         model.monitorAlerts(true)
     }
 
     override fun onStop() {
+        FeedbackEngine.stop()
         model.monitorAlerts(false)
         super.onStop()
     }
@@ -48,8 +51,13 @@ class MainActivity : ComponentActivity() {
             else Toast.makeText(this, "Share a single Solana token mint to audit it.", Toast.LENGTH_LONG).show()
             return
         }
-        intent.getStringExtra("audit_mint")?.let {
-            model.openAudit(it)
+        val action = intent.getStringExtra("widget_action")
+        intent.removeExtra("widget_action")
+        if (action == "scan") {
+            model.closeAudit()
+            model.scanRequested.value = true
+        } else intent.getStringExtra("audit_mint")?.let {
+            model.openAudit(it, openAlert = action == "alert")
             intent.removeExtra("audit_mint")
         }
     }

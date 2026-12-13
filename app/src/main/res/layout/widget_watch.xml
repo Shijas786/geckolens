@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/watch_background" android:orientation="vertical" android:paddingHorizontal="11dp" android:paddingVertical="6dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical">
+        <ImageView android:layout_width="36dp" android:layout_height="match_parent" android:src="@drawable/radar" android:importantForAccessibility="no"/>
+        <TextView style="@style/WidgetText" android:layout_width="0dp" android:layout_weight="1" android:gravity="start|center_vertical"
+            android:text="@string/watchlist" android:fontFamily="sans-serif-black" android:paddingStart="5dp"/>
+        <TextView android:id="@+id/scan" android:text="@string/scan" android:textColor="#D2FF75" android:background="@drawable/widget_pill"
+            style="@style/WidgetText" android:layout_width="65dp" android:layout_height="31dp" android:autoSizeMaxTextSize="13sp" android:layout_marginEnd="5dp"/>
+        <include layout="@layout/widget_refresh"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/watch_rows" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <TextView android:id="@+id/widget_attribution" style="@style/WidgetCredit"/>
+</LinearLayout>

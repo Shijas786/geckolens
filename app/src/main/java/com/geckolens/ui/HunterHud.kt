@@ -24,6 +24,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
+import com.geckolens.util.FeedbackEngine
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -41,8 +44,9 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -> Unit) {
+internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -> Unit, equip: (HunterRank?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Valley {
         Pip(Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 20.dp)
             .widthIn(max = 470.dp).fillMaxWidth(.435f))
@@ -61,7 +65,10 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
                     Text(wallet?.let { "${it.take(4)}…${it.takeLast(4)}" } ?: "Wallet")
                 }
             }
-            Box(Modifier.fillMaxWidth().clickable(onClickLabel = "View hunter ranks") { expanded = true }
+            Box(Modifier.fillMaxWidth().clickable(onClickLabel = "Open Pip collection") {
+                FeedbackEngine.react(context, FeedbackEngine.Reaction.CURIOUS)
+                expanded = true
+            }
                 .padding(start = 21.dp, top = 22.dp, bottom = 34.dp)) {
                 Column(Modifier.fillMaxWidth(.52f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -92,19 +99,35 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
     }
     if (expanded) ModalBottomSheet(onDismissRequest = { expanded = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Elevated) {
-        var preview by remember(progress.rank) { mutableStateOf(progress.rank) }
+        val equipped = LocalHunterRank.current
+        var preview by remember(progress.rank) { mutableStateOf(equipped) }
+        val hop = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+        fun play() {
+            FeedbackEngine.react(context, FeedbackEngine.Reaction.CHEER)
+            scope.launch {
+                hop.snapTo(1f)
+                hop.animateTo(0f, spring(dampingRatio = .36f, stiffness = 230f))
+            }
+        }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Display("Hunter ranks", 23)
+                    Display("Pip collection", 22)
                     Text("${progress.xp} XP  ·  ${progress.scannedCount} audits", color = Muted)
                     Spacer(Modifier.height(8.dp))
-                    Text("Pip changes color as you rank up. Tap a rank to preview.",
+                    Text("Tap Pip to play. Pick a rank to try its colors.",
                         color = Ink, style = MaterialTheme.typography.bodySmall)
                 }
                 Crossfade(preview, animationSpec = tween(225), label = "Rank preview") { rank ->
-                    Pip(Modifier.size(110.dp), rank = rank)
+                    Pip(Modifier.size(110.dp).clickable(onClickLabel = "Play with Pip") { play() }
+                        .graphicsLayer {
+                            rotationZ = hop.value * -17f
+                            translationY = -hop.value * 20.dp.toPx()
+                            scaleX = 1f + hop.value * .12f
+                            scaleY = scaleX
+                        }, rank = rank)
                 }
             }
             HunterRank.entries.forEach { rank ->
@@ -113,17 +136,31 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
                 val color = if (current) GeckoLime else if (unlocked) Ink else Muted
                 Row(Modifier.clip(RoundedCornerShape(16.dp))
                     .background(if (preview == rank) Raised else Color.Transparent)
-                    .clickable { preview = rank }.padding(12.dp),
+                    .clickable {
+                        preview = rank
+                        FeedbackEngine.react(context, FeedbackEngine.Reaction.CURIOUS)
+                    }.padding(9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(when {
-                        current -> Icons.Outlined.Stars
-                        unlocked -> Icons.Outlined.CheckCircle
-                        else -> Icons.Outlined.Lock
-                    }, if (current) "Current rank" else if (unlocked) "Unlocked" else "Locked", tint = color)
-                    Text(rank.label, Modifier.weight(1f), color, style = MaterialTheme.typography.titleMedium)
+                    Pip(Modifier.size(41.dp), rank = rank)
+                    Column(Modifier.weight(1f)) {
+                        Text(rank.skinName(), color = color, style = MaterialTheme.typography.titleMedium)
+                        Text(rank.label, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!unlocked) Icon(Icons.Outlined.Lock, "Locked", Modifier.size(16.dp), tint = Muted)
+                    else if (equipped == rank) Icon(Icons.Outlined.CheckCircle, "Equipped", Modifier.size(17.dp), tint = GeckoLime)
                     Text("${rank.threshold} XP", color = color)
                 }
                 if (current) ExperienceBar(progress)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SpringButton(modifier = Modifier.weight(1f), enabled = preview <= progress.rank, onClick = {
+                    equip(preview)
+                    FeedbackEngine.react(context, FeedbackEngine.Reaction.CHEER)
+                    expanded = false
+                }) {
+                    Text(if (preview <= progress.rank) "Equip ${preview.skinName()}" else "${preview.threshold - progress.xp} XP to unlock")
+                }
+                TextButton(onClick = { equip(null); expanded = false }) { Text("Auto rank") }
             }
             HorizontalDivider()
             Text("Earn XP", style = MaterialTheme.typography.titleLarge)
@@ -135,6 +172,13 @@ internal fun HunterHud(progress: HunterProgress, wallet: String?, onWallet: () -
             }
         }
     }
+}
+
+private fun HunterRank.skinName() = when (this) {
+    HunterRank.SCOUT -> "Pip"
+    HunterRank.TRACKER -> "Tide"
+    HunterRank.RUG_HUNTER -> "Dawn"
+    HunterRank.APEX_SEEKER -> "Nova"
 }
 
 private fun HunterReward.action() = when (this) {

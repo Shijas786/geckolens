@@ -59,6 +59,16 @@ class GeckoLensTest {
     }
 
     @Test
+    fun logosUseOnlyTheCurrentMintAndSupportedImageHosts() {
+        val image = "https://assets.geckoterminal.com/example"
+        fun pool(url: String) = pools("""[{"poolAddress":"pool","mint":"$SOL_MINT","symbol":"SOL","imageUrl":"$url"}]""").single()
+        assertEquals(image, pool(image).imageUrl)
+        assertNull(pool("https://assets.geckoterminal.com.example.com/a").imageUrl)
+        assertNull(pool("http://assets.geckoterminal.com/a").imageUrl)
+        assertNull(pool("file:///image.png").imageUrl)
+    }
+
+    @Test
     fun alertsDoNotTreatUnknownPricesAsZero() {
         val audit = parseAudit(JSONObject("""{
             "mint":"BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY","symbol":"BONK","name":"Bonk","priceUsd":100,

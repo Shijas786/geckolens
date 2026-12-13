@@ -6,9 +6,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,7 +65,7 @@ internal fun Badge(label: String, color: Color = SolanaMint) {
 internal fun Attribution() = Text(ATTRIBUTION, color = Muted, style = MaterialTheme.typography.labelSmall)
 
 @Composable
-internal fun TokenMark(seed: String, symbol: String, modifier: Modifier = Modifier.size(43.dp)) {
+internal fun TokenMark(seed: String, symbol: String, imageUrl: String?, modifier: Modifier = Modifier.size(43.dp)) {
     val colors = listOf(SolanaViolet, SolanaMint, RiskCoral, CautionAmber, GeckoLime, Color(0xFF7BD4FF))
     val tint = colors[Math.floorMod(seed.hashCode(), colors.size)]
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -73,6 +78,19 @@ internal fun TokenMark(seed: String, symbol: String, modifier: Modifier = Modifi
         }
         val initial = symbol.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: '?'
         Text(initial.toString(), color = Obsidian, fontFamily = Dash, fontSize = 18.sp, maxLines = 1)
+        if (imageUrl != null) {
+            val context = LocalContext.current
+            var loaded by remember(seed, imageUrl) { mutableStateOf(false) }
+            val request = remember(context, seed, imageUrl) {
+                ImageRequest.Builder(context).data(imageUrl)
+                    .memoryCacheKey("$seed:$imageUrl").crossfade(160).build()
+            }
+            AsyncImage(request, contentDescription = null,
+                modifier = Modifier.fillMaxSize(.93f).clip(CircleShape)
+                    .background(if (loaded) Elevated else Color.Transparent),
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true }, onError = { loaded = false })
+        }
     }
 }
 

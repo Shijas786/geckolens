@@ -1,4 +1,10 @@
 <resources>
     <string name="app_name">GeckoLens</string>
     <string name="widget_description">Live token risk and price</string>
+    <string name="watchlist">Watchlist</string>
+    <string name="tide">Tide</string>
+    <string name="scan">Scan</string>
+    <string name="refresh">Refresh prices</string>
+    <string name="new_alert">Set alert</string>
+    <string name="powered">Powered by CoinGecko</string>
 </resources>

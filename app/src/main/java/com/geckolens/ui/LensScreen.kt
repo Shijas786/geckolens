@@ -48,11 +48,11 @@ import com.google.zxing.qrcode.QRCodeReader
 import java.util.concurrent.Executors
 
 private val quickAudits = listOf(
-    "BONK" to "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
-    "JUP" to "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-    "WIF" to "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
-    "USDY" to "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6",
-    "SOL" to SOL_MINT,
+    Triple("BONK", "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "28600/small/bonk.jpg"),
+    Triple("JUP", "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "34188/small/jup.png"),
+    Triple("WIF", "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", "33566/small/dogwifhat.jpg"),
+    Triple("USDY", "A1KLoBrKBde8Ty9qtNQUtq3C2ortoC3u7twggz7sEto6", "31700/small/usdy_%281%29.png"),
+    Triple("SOL", SOL_MINT, "21629/small/solana.jpg"),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -115,11 +115,11 @@ internal fun LensScreen(modifier: Modifier, open: (String) -> Unit) {
             Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text("Quick audit", style = MaterialTheme.typography.titleLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    quickAudits.forEach { (symbol, address) ->
+                    quickAudits.forEach { (symbol, address, logo) ->
                         Row(Modifier.clip(CircleShape).background(Elevated).clickable { open(address) }
                             .padding(start = 7.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            TokenMark(address, symbol, Modifier.size(30.dp))
+                            TokenMark(address, symbol, "https://coin-images.coingecko.com/coins/images/$logo", Modifier.size(30.dp))
                             Text("  $symbol", style = MaterialTheme.typography.labelLarge)
                         }
                     }

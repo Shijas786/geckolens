@@ -332,6 +332,7 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
         const referencePriceUsd = numberOrNull(references?.[referenceId]?.usd)
         return [{
           mint, category, name: token.name, symbol: token.symbol, priceUsd, referencePriceUsd,
+          imageUrl: token.icon ?? null,
           spreadPct: priceUsd !== null && referencePriceUsd > 0 ? (priceUsd / referencePriceUsd - 1) * 100 : null,
           priceChange24h: numberOrNull(token.stats24h?.priceChange), liquidityUsd: numberOrNull(token.liquidity),
           source: 'Jupiter', attribution: ATTRIBUTION,
@@ -349,6 +350,7 @@ export function createApp({ fetchImpl = globalThis.fetch, apiKey = '', rpcUrl = 
       const referencePriceUsd = numberOrNull(references?.[referenceId]?.usd)
       return [{
         symbol: a.symbol, name: a.name, mint, category, priceUsd, referencePriceUsd,
+        imageUrl: a.image_url ?? null,
         spreadPct: priceUsd !== null && referencePriceUsd > 0 ? (priceUsd / referencePriceUsd - 1) * 100 : null,
         priceChange24h: pool?.priceChange24h ?? null,
         liquidityUsd: numberOrNull(a.total_reserve_in_usd),
