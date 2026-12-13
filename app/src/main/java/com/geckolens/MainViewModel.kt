@@ -168,12 +168,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addAlert(alert: PriceAlert) {
-        val existing = _alerts.value.filterNot { it.mint == alert.mint && it.metric == alert.metric && it.target == alert.target }
-        updateAlerts((existing + alert).takeLast(40))
+        updateAlerts { alerts ->
+            (alerts.filterNot { it.sameThreshold(alert) } + alert).takeLast(40)
+        }
         earn(HunterReward.PRICE_ALERT)
     }
 
-    fun removeAlert(alert: PriceAlert) = updateAlerts(_alerts.value - alert)
+    fun removeAlert(alert: PriceAlert) = updateAlerts { alerts -> alerts.filterNot { it.sameThreshold(alert) } }
+
+    private fun PriceAlert.sameThreshold(other: PriceAlert) =
+        mint == other.mint && metric == other.metric && target == other.target
 
     private fun earn(reward: HunterReward) {
         val progress = _hunter.value.earn(reward)
@@ -201,9 +205,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return pinned
     }
 
-    private fun updateAlerts(alerts: List<PriceAlert>) {
-        _alerts.value = alerts
+    private fun updateAlerts(edit: (List<PriceAlert>) -> List<PriceAlert>) {
+        val alerts = edit(watch.read())
         watch.save(alerts)
+        _alerts.value = alerts
         watch.schedule()
     }
 
